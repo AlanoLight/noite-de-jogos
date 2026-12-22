@@ -573,9 +573,71 @@ const playerById=(list,id)=>(list||[]).find(p=>p.id===id);
 const nameOf=id=>{const p=playerById(pub?pub.players:(H?H.players:[]),id);return p?p.name:"?"};
 
 /* ================= anfitrião: estado e projeções ================= */
+
+/* ================= cacheta (baralho real): estado no anfitrião =================
+   Só o anfitrião edita; o placar vai na projeção pública pra aba de cada
+   jogador. Sem limite de pontos; ranking do maior pro menor. Pontos por
+   classificação de cada rodada e pontos no ranking geral ao encerrar são
+   configuráveis (a mesa escolhe junto na hora do jogo). */
+const CACHETA_POINTS_DEFAULT=[100,90,85,82,80,78,76,74];
+const CACHETA_GENERAL_DEFAULT=[5,3,2,1,0,0,0,0];
+function defaultCacheta(){
+  return {pointsByPlace:CACHETA_POINTS_DEFAULT.slice(),
+    generalPoints:CACHETA_GENERAL_DEFAULT.slice(),
+    rounds:[],finished:false,launched:null};
+}
+function normCachetaTable(arr,defaults){
+  const out=defaults.slice();
+  if(Array.isArray(arr))for(let i=0;i<Math.min(8,arr.length);i++){
+    const v=parseInt(arr[i],10);
+    if(!isNaN(v))out[i]=Math.max(-1000,Math.min(1000,v));
+  }
+  return out;
+}
+function ensureCacheta(){
+  if(!H.cacheta||typeof H.cacheta!=="object")H.cacheta=defaultCacheta();
+  const c=H.cacheta;
+  c.pointsByPlace=normCachetaTable(c.pointsByPlace,CACHETA_POINTS_DEFAULT);
+  c.generalPoints=normCachetaTable(c.generalPoints,CACHETA_GENERAL_DEFAULT);
+  if(!Array.isArray(c.rounds))c.rounds=[];
+  c.rounds=c.rounds.filter(r=>r&&Array.isArray(r.placements)).map(r=>({
+    placements:r.placements.slice(),
+    points:Array.isArray(r.points)?r.points.slice()
+      :r.placements.map((id,i)=>c.pointsByPlace[i]!=null?c.pointsByPlace[i]:0)}));
+  c.finished=!!c.finished;
+  if(!c.launched||typeof c.launched!=="object")c.launched=null;
+  return c;
+}
+function cachetaTotalsOf(c,players){
+  const totals={};
+  (players||[]).forEach(pl=>totals[pl.id]=0);
+  c.rounds.forEach(r=>r.placements.forEach((id,i)=>{
+    if(id in totals)totals[id]+=(r.points[i]||0);
+  }));
+  return totals;
+}
+function cachetaRankingOf(c,players){
+  const totals=cachetaTotalsOf(c,players);
+  const order=(players||[]).map(pl=>pl.id)
+    .sort((a,b)=>(totals[b]-totals[a])||String(a).localeCompare(String(b)));
+  // empate divide a mesma posição (e os mesmos pontos no geral)
+  const places={};let place=0,prev=null;
+  order.forEach((id,i)=>{
+    if(prev===null||totals[id]!==prev){place=i+1;prev=totals[id]}
+    places[id]=place;
+  });
+  return {totals,order,places};
+}
+function projectCacheta(){
+  const c=ensureCacheta();
+  const {totals,order,places}=cachetaRankingOf(c,H.players);
+  return {pointsByPlace:c.pointsByPlace,generalPoints:c.generalPoints,
+    rounds:c.rounds,totals,order,places,finished:c.finished,launched:c.launched};
+}
+
 function newHostState(code,hostId,hostName){
   return {v:1,code,night:1,hostId,seq:0,phase:"lobby",game:null,round:null,celebrate:null,
-    seenUnlock:{},used:{},turns:{mimica:0,tribunal:0},ridSeq:0,
+    seenUnlock:{},used:{},turns:{mimica:0,tribunal:0},ridSeq:0,cacheta:defaultCacheta(),
     players:[{id:hostId,name:hostName,bot:false,score:0,online:true,lastSeen:now()}]};
 }
 function persistHost(){if(H)store.set("nf_host_"+H.code,H)}
@@ -602,6 +664,7 @@ function projectPublic(){
   }
   return {code:H.code,night:H.night,phase:H.phase,game:H.game,celebrate:H.celebrate,seq:H.seq,
     players:H.players.map(p=>({id:p.id,name:p.name,bot:!!p.bot,score:p.score,online:!!p.online,isHost:p.id===H.hostId})),
+    cacheta:projectCacheta(),
     round:pr};
 }
 function projectPrivate(pid){
@@ -812,7 +875,8 @@ function handleAction(pid,act,d){
   d=d||{};const p=playerById(H.players,pid);if(!p)return;
   const isHost=pid===H.hostId;const r=H.round;
   const hostOnly=["startGame","setNight","toLobby","nextRound","force","addBot","removePlayer",
-    "resetScores","newVacation","impostorGuess","dismissCelebrate"];
+    "resetScores","newVacation","impostorGuess","dismissCelebrate",
+    "cachetaConfig","cachetaRound","cachetaUndo","cachetaFinish","cachetaReset"];
   if(hostOnly.includes(act)&&!isHost)return;
   switch(act){
     case "setNight":{
@@ -837,10 +901,48 @@ function handleAction(pid,act,d){
     case "resetScores":H.players.forEach(x=>x.score=0);break;
     case "newVacation":
       H.players.forEach(x=>x.score=0);H.used={};H.night=1;H.seenUnlock={};
+      {const c=ensureCacheta();c.rounds=[];c.finished=false;c.launched=null}
       H.celebrate=null;H.phase="lobby";H.round=null;H.game=null;break;
     case "impostorGuess":
       if(r&&r.game==="impostor"&&r.phase==="impostor_guess")impostorGuessResult(!!d.correct);
       break;
+    case "cachetaConfig":{
+      const c=ensureCacheta();
+      c.pointsByPlace=normCachetaTable(d.pointsByPlace,c.pointsByPlace);
+      c.generalPoints=normCachetaTable(d.generalPoints,c.generalPoints);
+      break}
+    case "cachetaRound":{
+      const c=ensureCacheta();
+      if(c.finished)break;
+      const ids=Array.isArray(d.placements)?d.placements:[];
+      const mesa=H.players.map(x=>x.id);
+      const valid=ids.length===mesa.length&&new Set(ids).size===ids.length&&
+        ids.every(id=>mesa.includes(id));
+      if(!valid)break;
+      c.rounds.push({placements:ids.slice(),
+        points:ids.map((id,i)=>c.pointsByPlace[i]!=null?c.pointsByPlace[i]:0)});
+      break}
+    case "cachetaUndo":{
+      const c=ensureCacheta();
+      if(!c.finished)c.rounds.pop();
+      break}
+    case "cachetaFinish":{
+      const c=ensureCacheta();
+      if(c.finished||c.launched||!c.rounds.length)break;
+      const {order,places}=cachetaRankingOf(c,H.players);
+      const gains={};
+      order.forEach(id=>{
+        const pts=c.generalPoints[places[id]-1]!=null?c.generalPoints[places[id]-1]:0;
+        gains[id]=pts;
+        const pl=playerById(H.players,id);if(pl)pl.score+=pts;
+      });
+      c.finished=true;
+      c.launched={at:now(),gains,order:order.slice(),places};
+      break}
+    case "cachetaReset":{
+      const c=ensureCacheta();
+      c.rounds=[];c.finished=false;c.launched=null;
+      break}
     case "mimicaStart":
       if(r&&r.game==="mimica"&&r.phase==="mimica_ready"&&(pid===r.performer||isHost)){
         r.phase="mimica_play";r.deadline=now()+75000;botScheduled.clear()}
@@ -1096,6 +1198,7 @@ setInterval(()=>{
 function startHost(code,name,pid,existing){
   role="host";roomCode=code;myName=name;myId=pid;
   H=existing||newHostState(code,pid,name);
+  ensureCacheta(); // estado salvo antigo, sem cacheta, ganha o padrão
   H.players.forEach(p=>{if(p.id===pid){p.online=true;p.lastSeen=now()}});
   pub=projectPublic();priv=projectPrivate(pid);
   store.set("nf_session",{role:"host",code,name,pid});
@@ -1112,7 +1215,7 @@ function startGuest(code,name,pid){
 function leaveSession(){
   connGen++;if(mqtt)mqtt.close();mqtt=null;
   role=null;H=null;pub=null;priv=null;connStatus="offline";
-  confirmLeave=false;showScores=false;
+  confirmLeave=false;showScores=false;showCacheta=false;cachetaSel=[];
   store.del("nf_session");lastSig="";render();
 }
 function act(a,d){
@@ -1160,55 +1263,121 @@ function waitingList(doneIds,label){
       (done.has(id)?"✓ ":"")+esc(nameOf(id))+"</span>").join("")+"</div>";
 }
 
-/* ================= cacheta: contador de pontinhos (baralho real) ================= */
-let showCacheta=false,confirmCachetaReset=false;
-let cacheta=store.get("nf_cacheta")||{players:["Jogador 1","Jogador 2","Jogador 3","Jogador 4","Jogador 5"],rounds:[],limit:100};
-let cachetaDraft=cacheta.players.map(()=>"");
-function saveCacheta(){store.set("nf_cacheta",cacheta)}
-function cachetaTotals(){
-  const t=cacheta.players.map(()=>0);
-  cacheta.rounds.forEach(r=>r.forEach((v,i)=>{if(i<t.length)t[i]+=v}));
-  return t;
+/* ================= cacheta: aba do placar (baralho real) =================
+   Anfitrião edita; cada jogador vê a aba personalizada somente leitura,
+   sincronizada pela projeção pública (pub.cacheta). */
+let showCacheta=false,confirmCachetaReset=false,confirmCachetaFinish=false;
+let cachetaSel=[]; // ordem de classificação sendo montada pelo anfitrião
+function cachetaRankingHTML(c){
+  return '<div class="players">'+c.order.map(id=>{
+    const pl=playerById(pub.players,id);if(!pl)return "";
+    const mine=id===myId;
+    return '<div class="player"'+(mine?' style="outline:2px solid var(--amber,#ffb340)"':"")+'>'+
+      avatar(pl.name)+'<span class="nm">'+c.places[id]+'º '+esc(pl.name)+
+      (mine?' <span class="muted small">(você)</span>':"")+
+      (c.places[id]===1&&c.rounds.length?' 👑':"")+
+      (pl.isHost?' <span class="tag host">anfitrião</span>':"")+
+      '</span><span class="score">'+(c.totals[id]||0)+'</span></div>';
+  }).join("")+'</div>';
+}
+function cachetaTablesHTML(c,editable){
+  const n=Math.min(8,Math.max(pub.players.length,5));
+  const cell=(kind,i,val)=>editable
+    ? '<input class="field" style="width:76px;text-align:center;padding:8px" type="number" inputmode="numeric" data-cacheta-cfg="'+kind+':'+i+'" value="'+val+'">'
+    : '<b>'+val+'</b>';
+  let h='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:center">'+
+    '<tr><th style="padding:6px;text-align:left">Posição</th>'+
+    Array.from({length:n},(_,i)=>'<th style="padding:6px">'+(i+1)+'º</th>').join("")+'</tr>'+
+    '<tr><td style="padding:6px;text-align:left">Pontos na rodada</td>'+
+    Array.from({length:n},(_,i)=>'<td style="padding:6px">'+cell("points",i,c.pointsByPlace[i])+'</td>').join("")+'</tr>'+
+    '<tr><td style="padding:6px;text-align:left">Pontos no geral ao encerrar</td>'+
+    Array.from({length:n},(_,i)=>'<td style="padding:6px">'+cell("general",i,c.generalPoints[i])+'</td>').join("")+'</tr>'+
+    '</table></div>'+
+    '<p class="hint mt">Sem limite de pontos: ranking sempre do maior pro menor. '+
+    'Posição além da tabela vale o último valor configurado pra ela na lista de 8 (padrão continua descendo). '+
+    'Empate na classificação final divide a mesma posição e os mesmos pontos no geral.</p>';
+  if(editable)h+='<div class="mt"><button class="btn mint" data-act="cachetaSaveConfig">Salvar pontos combinados</button></div>';
+  return h;
+}
+function cachetaHistoryHTML(c){
+  if(!c.rounds.length)return "";
+  return '<div class="card"><h2>Histórico das rodadas</h2>'+
+    c.rounds.map((r,ri)=>'<p class="muted" style="margin:6px 0"><b>Rodada '+(ri+1)+':</b> '+
+      r.placements.map((id,i)=>(i+1)+'º '+esc(nameOf(id))+' ('+(r.points[i]||0)+')').join(' · ')+'</p>').join("")+
+    '</div>';
+}
+function cachetaLaunchedHTML(c){
+  if(!c.launched)return "";
+  return '<div class="card"><h2>🏁 Cacheta encerrada</h2>'+
+    '<p class="muted">Lançado no ranking geral dos jogos:</p><div class="players">'+
+    c.launched.order.map(id=>{
+      const pl=playerById(pub.players,id);if(!pl)return "";
+      return '<div class="player">'+avatar(pl.name)+'<span class="nm">'+
+        c.launched.places[id]+'º '+esc(pl.name)+'</span><span class="score">+'+
+        (c.launched.gains[id]||0)+'</span></div>';
+    }).join("")+'</div></div>';
 }
 function cachetaHTML(){
-  const totals=cachetaTotals();
-  const order=cacheta.players.map((n,i)=>i).sort((a,b)=>totals[a]-totals[b]);
-  const leader=cacheta.rounds.length?order[0]:-1;
-  let h='<div class="hero"><h1>🃏 Cacheta</h1><p>Contador de pontinhos pro baralho de verdade. '+
-    'Um celular anota, a mesa joga. Menor pontuação ganha — quem passar do limite estoura.</p></div>';
-  h+='<div class="card"><h2>Placar</h2><div class="players">'+
-    order.map((i,pos)=>{
-      const out=cacheta.limit>0&&totals[i]>cacheta.limit;
-      return '<div class="player">'+avatar(cacheta.players[i])+'<span class="nm">'+(pos+1)+'º '+esc(cacheta.players[i])+
-        (i===leader?' 👑':'')+(out?' <span class="tag off">estourou</span>':'')+
-        '</span><span class="score">'+totals[i]+'</span></div>';
-    }).join("")+'</div>'+
-    '<p class="hint mt">'+cacheta.rounds.length+' rodada(s) anotada(s) · limite '+(cacheta.limit>0?cacheta.limit:'sem limite')+'</p></div>';
-  h+='<div class="card"><h2>Anotar rodada '+(cacheta.rounds.length+1)+'</h2>'+
-    '<p class="hint">Pontos de cada um na mão. Quem bateu normalmente marca 0 (ou negativo, se a casa joga assim).</p>'+
-    cacheta.players.map((n,i)=>'<label class="f">'+esc(n)+'</label>'+
-      '<input class="field" type="number" inputmode="numeric" data-cacheta-round="'+i+'" placeholder="0" value="'+esc(cachetaDraft[i]||"")+'">').join("")+
-    '<div class="mt"><button class="btn" data-act="cachetaCloseRound">Fechar rodada</button></div>'+
-    (cacheta.rounds.length?'<div class="mt"><button class="btn ghost" data-act="cachetaUndo">Desfazer última rodada</button></div>':"")+
-    '</div>';
-  if(cacheta.rounds.length){
-    h+='<div class="card"><h2>Histórico</h2><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:center">'+
-      '<tr><th style="padding:6px">Rod.</th>'+cacheta.players.map(n=>'<th style="padding:6px">'+esc(n)+'</th>').join("")+'</tr>'+
-      cacheta.rounds.map((r,ri)=>'<tr><td style="padding:6px">'+(ri+1)+'</td>'+
-        cacheta.players.map((n,i)=>'<td style="padding:6px">'+(r[i]!=null?r[i]:"—")+'</td>').join("")+'</tr>').join("")+
-      '<tr><td style="padding:6px"><b>Total</b></td>'+totals.map(t=>'<td style="padding:6px"><b>'+t+'</b></td>').join("")+'</tr>'+
-      '</table></div></div>';
+  const c=pub.cacheta;
+  const isHost=role==="host";
+  let h='<div class="hero"><h1>🃏 Cacheta</h1><p>Baralho de verdade na mesa, placar aqui. '+
+    (isHost?'Você é o anfitrião: só você anota e configura. Todo mundo acompanha pelo próprio celular.'
+           :'O anfitrião anota as rodadas; seu placar atualiza aqui sozinho.')+'</p></div>';
+  if(!isHost&&c.places[myId]!=null){
+    h+='<div class="card center"><div class="kicker">Sua posição na cacheta</div>'+
+      '<h2 style="font-size:1.8rem;margin-top:6px">Você está em '+c.places[myId]+'º</h2>'+
+      '<p class="muted">com '+(c.totals[myId]||0)+' ponto(s) em '+c.rounds.length+' rodada(s)</p></div>';
   }
-  h+='<div class="card"><h2>Jogadores e limite</h2>'+
-    cacheta.players.map((n,i)=>'<div class="row" style="gap:8px;margin-bottom:8px">'+
-      '<input class="field" style="flex:1" maxlength="16" data-cacheta-name="'+i+'" value="'+esc(n)+'">'+
-      (cacheta.players.length>2?'<button class="pill" data-act="cachetaRemove" data-id="'+i+'" aria-label="Remover">✕</button>':"")+'</div>').join("")+
-    (cacheta.players.length<8?'<button class="btn ghost small" data-act="cachetaAdd">+ Jogador</button>':"")+
-    '<label class="f" style="margin-top:14px">Limite pra estourar (0 = sem limite)</label>'+
-    '<input class="field" type="number" inputmode="numeric" data-cacheta-limit="1" value="'+cacheta.limit+'">'+
-    '<div class="mt">'+(confirmCachetaReset?
-      '<button class="btn coral" data-act="cachetaReset">Zerar placar mesmo?</button> <button class="btn ghost" data-act="cachetaCancelReset">Cancelar</button>':
-      '<button class="btn ghost" data-act="cachetaAskReset">Zerar placar da cacheta</button>')+'</div></div>';
+  h+='<div class="card"><h2>Placar da cacheta</h2>'+cachetaRankingHTML(c)+
+    '<p class="hint mt">'+c.rounds.length+' rodada(s) anotada(s) · maior pontuação na frente</p></div>';
+  h+=cachetaLaunchedHTML(c);
+  if(isHost&&!c.finished){
+    const remaining=pub.players.filter(pl=>!cachetaSel.includes(pl.id));
+    h+='<div class="card"><h2>Anotar rodada '+(c.rounds.length+1)+'</h2>'+
+      '<p class="hint">Toca nos jogadores na ordem de classificação da rodada: primeiro o 1º, depois o 2º… até o último. '+
+      'Precisa classificar todo mundo da mesa pra fechar.</p>';
+    if(cachetaSel.length){
+      h+='<div class="players">'+cachetaSel.map((id,i)=>{
+        const pl=playerById(pub.players,id);
+        return '<div class="player">'+avatar(pl?pl.name:"?")+'<span class="nm">'+(i+1)+'º '+
+          esc(pl?pl.name:"?")+'</span><span class="score">'+(c.pointsByPlace[i]!=null?c.pointsByPlace[i]:0)+'</span></div>';
+      }).join("")+'</div>'+
+      '<div class="row mt" style="gap:8px"><button class="btn ghost small" data-act="cachetaSelUndo">Desfazer último toque</button>'+
+      '<button class="btn ghost small" data-act="cachetaSelClear">Limpar seleção</button></div>';
+    }
+    if(remaining.length){
+      h+='<div class="choices mt">'+remaining.map(pl=>
+        '<button class="choice" data-act="cachetaPick" data-id="'+esc(pl.id)+'">'+
+        avatar(pl.name)+esc(pl.name)+'</button>').join("")+'</div>';
+    }else{
+      h+='<div class="mt"><button class="btn" data-act="cachetaCloseRound">Fechar rodada '+(c.rounds.length+1)+'</button></div>';
+    }
+    if(c.rounds.length)h+='<div class="mt"><button class="btn ghost" data-act="cachetaUndoRound">Desfazer última rodada anotada</button></div>';
+    h+='</div>';
+  }
+  h+='<div class="card"><h2>Pontos combinados</h2>'+
+    (isHost?'<p class="hint">Escolham juntos e salvem antes de começar. Vale pras próximas rodadas; rodada já anotada não muda.</p>':"")+
+    cachetaTablesHTML(c,isHost&&!c.finished)+'</div>';
+  h+=cachetaHistoryHTML(c);
+  if(isHost){
+    h+='<div class="card"><h2>Encerrar</h2>';
+    if(!c.finished){
+      h+='<p class="muted">Ao encerrar, cada um ganha os pontos do ranking geral conforme a classificação final da cacheta. '+
+        'Isso acontece uma vez só.</p><div class="mt">'+
+        (confirmCachetaFinish
+          ? '<button class="btn coral" data-act="cachetaFinish">Encerrar e lançar no geral mesmo?</button> '+
+            '<button class="btn ghost" data-act="cachetaCancelFinish">Cancelar</button>'
+          : '<button class="btn" data-act="cachetaAskFinish"'+(c.rounds.length?"":" disabled")+'>Encerrar cacheta e lançar no placar geral</button>')+
+        '</div>'+(c.rounds.length?"":'<p class="hint mt">Anota pelo menos uma rodada antes de encerrar.</p>');
+    }else{
+      h+='<p class="muted">Pontos já lançados no geral. Pra jogar outra cacheta, começa uma nova — o lançamento feito fica.</p>';
+    }
+    h+='<div class="mt">'+(confirmCachetaReset
+      ? '<button class="btn coral" data-act="cachetaNew">Começar nova cacheta mesmo?</button> '+
+        '<button class="btn ghost" data-act="cachetaCancelReset">Cancelar</button>'
+      : '<button class="btn ghost" data-act="cachetaAskReset">Começar nova cacheta (zera as rodadas)</button>')+
+      '</div></div>';
+  }
   h+='<button class="btn ghost" data-act="closeCacheta">← Voltar pros jogos</button>';
   return h;
 }
@@ -1228,8 +1397,8 @@ function homeHTML(){
   '<input class="field code" id="f-code" data-draft="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC123" value="'+esc(drafts.code)+'">'+
   '<div class="mt"><button class="btn coral" data-act="joinRoom">Entrar na sala</button></div></div>'+
   '<div class="card"><h2>🃏 Cacheta com baralho real</h2><p>Vai jogar cacheta com carta de verdade? '+
-  'Abre o contador de pontinhos: anota a rodada, ele soma, mostra quem está ganhando e quem estourou.</p>'+
-  '<button class="btn mint" data-act="openCacheta">Abrir contador de pontinhos</button></div>'+
+  'O contador de pontinhos fica dentro da mesa: o anfitrião anota a classificação de cada rodada '+
+  'e cada jogador acompanha o placar na aba 🃏 Cacheta do próprio celular.</p></div>'+
   '<div class="card"><h2>Como funciona</h2><div class="steps">'+
   '<div><b>1</b><span>O anfitrião cria a mesa e passa o código pra família.</span></div>'+
   '<div><b>2</b><span>Cada um entra pelo próprio celular, só com o nome.</span></div>'+
@@ -1592,12 +1761,12 @@ function scoresOverlay(){
 }
 function render(){
   let html;
-  if(showCacheta)html=cachetaHTML();
+  if(showCacheta&&pub&&pub.cacheta)html=topbar()+cachetaHTML();
   else if(!role)html=homeHTML();
   else if(!pub)html=topbar()+searchingHTML();
   else if(pub.phase==="lobby")html=topbar()+lobbyHTML();
   else html=topbar()+gameHTML();
-  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cacheta,confirmCachetaReset]);
+  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish]);
   if(sig===lastSig)return;
   lastSig=sig;
   const active=document.activeElement;
@@ -1634,9 +1803,6 @@ setInterval(()=>{
 /* ================= eventos ================= */
 document.addEventListener("input",e=>{
   const ds=e.target.dataset||{};
-  if(ds.cachetaName!=null){cacheta.players[+ds.cachetaName]=e.target.value.slice(0,16);saveCacheta();return}
-  if(ds.cachetaRound!=null){cachetaDraft[+ds.cachetaRound]=e.target.value;return}
-  if(ds.cachetaLimit!=null){cacheta.limit=Math.max(0,parseInt(e.target.value,10)||0);saveCacheta();return}
   const k=ds.draft;
   if(!k)return;
   drafts[k]=k==="code"?e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6):e.target.value;
@@ -1708,19 +1874,44 @@ document.addEventListener("click",e=>{
     case "endDefense":act("endDefense");break;
     case "impostorGuess":act("impostorGuess",{correct:el.dataset.correct==="1"});break;
     case "toggleSecret":secretVisible=!secretVisible;lastSig="";render();break;
-    case "openCacheta":showCacheta=true;cachetaDraft=cacheta.players.map(()=>"");lastSig="";render();window.scrollTo(0,0);break;
-    case "closeCacheta":showCacheta=false;lastSig="";render();window.scrollTo(0,0);break;
-    case "cachetaAdd":cacheta.players.push("Jogador "+(cacheta.players.length+1));cachetaDraft.push("");saveCacheta();lastSig="";render();break;
-    case "cachetaRemove":{const i=+el.dataset.id;cacheta.players.splice(i,1);cachetaDraft.splice(i,1);
-      cacheta.rounds=cacheta.rounds.map(r=>r.filter((v,j)=>j!==i));saveCacheta();lastSig="";render();break}
+    case "openCacheta":
+      if(pub&&pub.cacheta){showCacheta=true;cachetaSel=[];confirmCachetaReset=false;confirmCachetaFinish=false;
+        lastSig="";render();window.scrollTo(0,0)}
+      else toast("A cacheta abre dentro da mesa — cria ou entra numa sala primeiro 🃏");
+      break;
+    case "closeCacheta":showCacheta=false;cachetaSel=[];lastSig="";render();window.scrollTo(0,0);break;
+    case "cachetaPick":
+      if(role==="host"&&!cachetaSel.includes(el.dataset.id)){cachetaSel.push(el.dataset.id);lastSig="";render()}
+      break;
+    case "cachetaSelUndo":cachetaSel.pop();lastSig="";render();break;
+    case "cachetaSelClear":cachetaSel=[];lastSig="";render();break;
     case "cachetaCloseRound":{
-      const vals=cacheta.players.map((n,i)=>{const v=parseInt(cachetaDraft[i],10);return isNaN(v)?0:v});
-      cacheta.rounds.push(vals);cachetaDraft=cacheta.players.map(()=>"");saveCacheta();lastSig="";render();
-      toast("Rodada "+cacheta.rounds.length+" anotada ✓");window.scrollTo(0,0);break}
-    case "cachetaUndo":cacheta.rounds.pop();saveCacheta();lastSig="";render();break;
+      if(role!=="host")break;
+      act("cachetaRound",{placements:cachetaSel.slice()});
+      cachetaSel=[];toast("Rodada da cacheta anotada ✓");window.scrollTo(0,0);break}
+    case "cachetaUndoRound":if(role==="host")act("cachetaUndo");break;
+    case "cachetaSaveConfig":{
+      if(role!=="host"||!pub||!pub.cacheta)break;
+      const points=pub.cacheta.pointsByPlace.slice(),general=pub.cacheta.generalPoints.slice();
+      document.querySelectorAll("[data-cacheta-cfg]").forEach(inp=>{
+        const [kind,i]=inp.dataset.cachetaCfg.split(":");
+        const v=parseInt(inp.value,10);if(isNaN(v))return;
+        if(kind==="points")points[+i]=v;else general[+i]=v;
+      });
+      act("cachetaConfig",{pointsByPlace:points,generalPoints:general});
+      toast("Pontos combinados salvos ✓");break}
+    case "cachetaAskFinish":confirmCachetaFinish=true;lastSig="";render();break;
+    case "cachetaCancelFinish":confirmCachetaFinish=false;lastSig="";render();break;
+    case "cachetaFinish":
+      confirmCachetaFinish=false;
+      if(role==="host"){act("cachetaFinish");toast("Cacheta encerrada e lançada no placar geral 🏁")}
+      break;
     case "cachetaAskReset":confirmCachetaReset=true;lastSig="";render();break;
     case "cachetaCancelReset":confirmCachetaReset=false;lastSig="";render();break;
-    case "cachetaReset":cacheta.rounds=[];confirmCachetaReset=false;saveCacheta();lastSig="";render();toast("Placar da cacheta zerado. Boa partida!");break;
+    case "cachetaNew":
+      confirmCachetaReset=false;cachetaSel=[];
+      if(role==="host"){act("cachetaReset");toast("Nova cacheta! Boa partida 🃏")}
+      break;
   }
 });
 
