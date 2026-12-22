@@ -355,7 +355,19 @@ bobagem:[
 "comer limão e fazer a careta mais feia da família","tentar não rir em hora séria e rir mais ainda","carregar sacola de mercado no dedo mindinho",
 "falar com o cachorro como se ele respondesse","brigar com a impressora como se ela ouvisse","tentar montar móvel sem ler o manual",
 "fechar a mala sentando em cima dela","acordar atrasado e sair correndo de pijama","dançar quadrilha pisando no pé do par",
-"fazer selfie com a família inteira e cortar metade","assobiar e só sair ar","contar segredo pra pessoa errada no grupo"
+"fazer selfie com a família inteira e cortar metade","assobiar e só sair ar","contar segredo pra pessoa errada no grupo",
+"ser o favorito da mãe e todo mundo saber","mandar na família sem ninguém ter votado",
+"ser o mais teimoso e nunca admitir","guardar rancor de uma discussão de anos atrás",
+"falar mal e depois fingir que não falou","ser o fofoqueiro oficial da família",
+"fazer drama por qualquer coisinha","sumir quando chega a conta do restaurante",
+"pedir dinheiro emprestado e esquecer de devolver","ser o primeiro a desistir da dieta no churrasco",
+"contar o segredo de todo mundo sem querer","brigar por herança antes da hora",
+"achar que sempre tem razão em qualquer discussão","ser o mais ciumento da família",
+"fingir que não viu a mensagem pra não responder","chegar na casa dos outros e abrir a geladeira",
+"dar palpite na vida de todo mundo sem ser chamado","ser o queridinho que nunca leva bronca",
+"fazer chantagem emocional pra conseguir o que quer","competir com o irmão até hoje como se fosse criança",
+"gastar o dinheiro da família com besteira","ser o primeiro a espalhar uma fofoca no grupo",
+"defender o indefensável só pra não perder a discussão","ser lembrado daqui a 20 anos por um mico específico"
 ]},
 eununca:{
 leve:[
@@ -1276,6 +1288,13 @@ function resultHTML(){
   if(r.game==="provavel"&&r.reveal&&r.reveal.counts){
     const counts=r.reveal.counts;
     const max=Math.max(1,...Object.values(counts));
+    const winners=r.participants.filter(id=>(counts[id]||0)===max&&max>0);
+    if(winners.length){
+      h+='<div class="card center" style="border:2px solid var(--gold,#ffb340)"><div class="kicker">🏆 Mais votado da rodada</div>'+
+        '<div style="display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin:10px 0">'+
+        winners.map(id=>'<div>'+avatar(nameOf(id))+'<div style="font-size:1.5rem;font-weight:800">'+esc(nameOf(id))+'</div></div>').join("")+"</div>"+
+        '<p class="muted">'+max+" voto(s) — a mesa decidiu. Agora defende aí: é verdade ou foi perseguição? 😄</p></div>";
+    }
     h+='<div class="card"><h2>Votação</h2>'+
       r.participants.slice().sort((a,b)=>(counts[b]||0)-(counts[a]||0)).map(id=>
         '<div class="bar-row"><div class="lbl"><span>'+esc(nameOf(id))+"</span><span>"+
