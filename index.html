@@ -1,0 +1,1686 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Noite em Família — jogo das férias</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#1c0f31; --bg2:#251344; --panel:#2e1a52; --panel2:#382065;
+    --ink:#fff6e9; --muted:#cbb8ea; --faint:#9d86c4;
+    --amber:#ffb340; --coral:#ff6b6b; --mint:#3ddc97; --sky:#5ec8e6; --pink:#ff7ac3;
+    --line:rgba(255,246,233,.14); --radius:20px;
+    --shadow:0 6px 0 rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(circle at 15% -5%, rgba(255,179,64,.14), transparent 42%),
+      radial-gradient(circle at 90% 0%, rgba(255,122,195,.12), transparent 40%),
+      linear-gradient(180deg,var(--bg2),var(--bg) 340px);
+    color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    min-height:100dvh;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .wrap{max-width:580px;margin:0 auto;padding:14px 16px 40px}
+  h1,h2,h3,.display{font-family:"Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.01em}
+  button{font:inherit;cursor:pointer;border:0;min-height:48px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  input,textarea{font:inherit;color:var(--ink)}
+  .topbar{display:flex;align-items:center;gap:10px;padding:6px 0 14px}
+  .topbar .brand{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:800;font-size:1.05rem;line-height:1.1}
+  .topbar .brand small{display:block;font-weight:500;font-size:.72rem;color:var(--muted);letter-spacing:.04em}
+  .topbar .spacer{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);
+    border-radius:999px;padding:7px 12px;font-size:.82rem;font-weight:600;color:var(--ink);min-height:36px}
+  .pill .dot{width:9px;height:9px;border-radius:50%;background:var(--faint)}
+  .pill .dot.on{background:var(--mint)}
+  .hero{padding:10px 0 4px}
+  .hero h1{font-size:2.35rem;line-height:1.02;margin:0 0 8px;font-weight:800}
+  .hero h1 .hl{color:var(--amber)}
+  .hero p{color:var(--muted);margin:0 0 18px;font-size:1rem;line-height:1.45}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin:0 0 14px;box-shadow:var(--shadow)}
+  .card h2{margin:0 0 6px;font-size:1.25rem}
+  .card p{color:var(--muted);line-height:1.45;margin:0 0 12px}
+  label.f{display:block;font-size:.85rem;font-weight:700;color:var(--muted);margin:0 0 6px}
+  .field{width:100%;background:#1a0d30;border:2px solid var(--line);border-radius:14px;padding:14px;font-size:1.1rem;outline:none}
+  .field:focus{border-color:var(--amber)}
+  .field.code{text-transform:uppercase;letter-spacing:.35em;text-align:center;font-weight:800;font-size:1.5rem}
+  textarea.field{resize:vertical;min-height:96px;line-height:1.4}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border-radius:16px;
+    padding:15px 18px;font-weight:800;font-size:1.05rem;background:var(--amber);color:#2a1600;box-shadow:0 5px 0 #b97a14}
+  .btn:active{transform:translateY(3px);box-shadow:0 2px 0 #b97a14}
+  .btn.coral{background:var(--coral);color:#33060a;box-shadow:0 5px 0 #b23a3a}
+  .btn.mint{background:var(--mint);color:#04301d;box-shadow:0 5px 0 #1f9d68}
+  .btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line);box-shadow:none}
+  .btn.small{width:auto;padding:10px 16px;font-size:.95rem;min-height:44px}
+  .row{display:flex;gap:10px}
+  .row>*{flex:1}
+  .stack{display:grid;gap:10px}
+  .hint{font-size:.85rem;color:var(--faint);line-height:1.45}
+  .steps{display:grid;gap:8px;margin-top:6px}
+  .steps div{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:.94rem;line-height:1.4}
+  .steps b{flex:0 0 26px;height:26px;border-radius:50%;background:var(--panel2);color:var(--amber);
+    display:flex;align-items:center;justify-content:center;font-size:.85rem}
+  .bigcode{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:3rem;font-weight:800;letter-spacing:.22em;
+    text-align:center;color:var(--amber);margin:4px 0 2px;text-indent:.22em}
+  .center{text-align:center}
+  .players{display:grid;gap:8px}
+  .player{display:flex;align-items:center;gap:10px;background:#1a0d30;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+  .avatar{flex:0 0 38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-weight:800;font-size:1rem;color:#1c0f31}
+  .player .nm{font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tag{font-size:.7rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:var(--panel2);color:var(--muted)}
+  .tag.host{background:var(--amber);color:#2a1600}
+  .tag.off{background:#3a2a2a;color:#e8a0a0}
+  .score{font-weight:800;color:var(--amber);font-size:1.05rem}
+  .nights{display:flex;gap:8px}
+  .nights button{flex:1;border-radius:14px;background:#1a0d30;border:2px solid var(--line);color:var(--muted);
+    font-weight:800;padding:12px 4px;font-size:.95rem}
+  .nights button.sel{background:var(--amber);border-color:var(--amber);color:#2a1600}
+  .games{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:380px){.games{grid-template-columns:1fr}}
+  .game{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:16px;color:var(--ink);box-shadow:var(--shadow);display:grid;gap:6px;align-content:start;min-height:132px}
+  .game .ic{width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center}
+  .game .ic svg{width:24px;height:24px}
+  .game h3{margin:0;font-size:1.08rem;line-height:1.15}
+  .game p{margin:0;color:var(--muted);font-size:.85rem;line-height:1.35}
+  .game.locked{opacity:.62}
+  .game .lock{font-size:.75rem;font-weight:800;color:var(--pink);letter-spacing:.03em}
+  .prompt{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:1.55rem;font-weight:700;line-height:1.25;margin:6px 0 4px}
+  .kicker{font-size:.78rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--pink)}
+  .timer{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:3.4rem;font-weight:800;text-align:center;line-height:1;margin:10px 0}
+  .timer.low{color:var(--coral)}
+  .secret{background:linear-gradient(160deg,#3d1e6e,#2a1450);border:2px dashed rgba(255,179,64,.55);
+    border-radius:var(--radius);padding:26px 18px;text-align:center;margin:0 0 14px}
+  .secret .word{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:2.1rem;font-weight:800;line-height:1.15;color:var(--amber)}
+  .secret .cat{color:var(--muted);margin-top:6px;font-weight:600}
+  .secret.impostor .word{color:var(--coral);letter-spacing:.06em}
+  .choices{display:grid;gap:10px}
+  .choice{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#1a0d30;color:var(--ink);
+    border:2px solid var(--line);border-radius:16px;padding:14px;font-weight:700;font-size:1.02rem;min-height:58px}
+  .choice.sel{border-color:var(--amber);background:#33200a}
+  .choice:disabled{opacity:.55}
+  .waitlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .waitlist span{font-size:.82rem;font-weight:700;padding:6px 11px;border-radius:999px;background:#1a0d30;border:1px solid var(--line);color:var(--faint)}
+  .waitlist span.done{color:var(--mint);border-color:rgba(61,220,151,.5)}
+  .answers{display:grid;gap:10px}
+  .answer{background:#1a0d30;border:1px solid var(--line);border-radius:16px;padding:16px}
+  .answer .txt{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:1.08rem;line-height:1.45}
+  .answer .author{margin-top:10px;font-weight:800;color:var(--amber)}
+  .answer .meta{margin-top:6px;color:var(--muted);font-size:.88rem;line-height:1.45}
+  .chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+  .chips button{border-radius:999px;background:var(--panel2);color:var(--ink);border:2px solid transparent;
+    padding:9px 14px;font-weight:700;font-size:.92rem;min-height:42px}
+  .chips button.sel{background:var(--amber);color:#2a1600;border-color:var(--amber)}
+  .bar-row{display:grid;gap:5px;margin:0 0 12px}
+  .bar-row .lbl{display:flex;justify-content:space-between;font-weight:700}
+  .bar{height:14px;border-radius:99px;background:#1a0d30;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--amber);border-radius:99px;transition:width .6s ease}
+  .gains{display:grid;gap:8px}
+  .gain{display:flex;justify-content:space-between;align-items:center;background:#1a0d30;border:1px solid var(--line);
+    border-radius:14px;padding:12px 14px;font-weight:700}
+  .gain .pts{color:var(--mint);font-weight:800;font-size:1.1rem}
+  .banner{background:linear-gradient(140deg,#5a2a86,#7a2a5e);border:1px solid rgba(255,122,195,.5);
+    border-radius:var(--radius);padding:18px;margin:0 0 14px;text-align:center}
+  .banner h2{margin:0 0 4px;font-size:1.4rem}
+  .banner p{margin:0;color:#f3d9ec;line-height:1.45}
+  .hostbar{margin-top:16px;border-top:1px dashed var(--line);padding-top:14px;display:grid;gap:9px}
+  .hostbar .lbl{font-size:.75rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+  .toast{position:fixed;left:16px;right:16px;bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    max-width:548px;margin:0 auto;background:#120826;border:1px solid var(--amber);color:var(--ink);
+    border-radius:14px;padding:13px 16px;font-weight:600;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .overlay{position:fixed;inset:0;background:rgba(10,4,24,.78);z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:0}
+  .sheet{background:var(--panel);border-radius:24px 24px 0 0;width:100%;max-width:580px;max-height:86dvh;overflow:auto;
+    padding:20px 18px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .sheet h2{margin:0 0 12px}
+  .spinner{width:46px;height:46px;border-radius:50%;border:5px solid var(--panel2);border-top-color:var(--amber);
+    margin:26px auto;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .confetti{position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden}
+  .confetti i{position:absolute;top:-14px;width:9px;height:15px;border-radius:2px;animation:fall linear forwards}
+  @keyframes fall{to{transform:translateY(110dvh) rotate(720deg)}}
+  .verdict{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:2.6rem;font-weight:800;text-align:center;margin:8px 0}
+  .verdict.guilty{color:var(--coral)} .verdict.innocent{color:var(--mint)}
+  .muted{color:var(--muted)} .small{font-size:.88rem}
+  .mt{margin-top:12px} .mb{margin-bottom:12px}
+  @media (prefers-reduced-motion:reduce){
+    .spinner{animation-duration:2s} .confetti{display:none} .bar i{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <div class="hero">
+    <h1>Noite em <span class="hl">Família</span></h1>
+    <p>Carregando a mesa… se esta tela não sair daqui em alguns segundos, recarrega a página.</p>
+  </div>
+  <noscript><div class="card"><h2>Precisa de JavaScript</h2><p>Ativa o JavaScript do navegador pra jogar.</p></div></noscript>
+</div>
+<div id="toast-slot"></div>
+<div id="overlay-slot"></div>
+<div id="confetti-slot"></div>
+
+<script>
+"use strict";
+/* ================= util ================= */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rand=(n,alpha)=>{const a=alpha||"ABCDEFGHJKMNPQRSTUVWXYZ23456789";const b=new Uint8Array(n);crypto.getRandomValues(b);let s="";for(let i=0;i<n;i++)s+=a[b[i]%a.length];return s};
+const uid=()=>rand(14,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const now=()=>Date.now();
+const store={
+  get(k){try{const v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},
+  del(k){try{localStorage.removeItem(k)}catch(e){}}
+};
+let toastTimer=null;
+function toast(msg){const t=$("#toast-slot");t.innerHTML='<div class="toast">'+esc(msg)+"</div>";
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.innerHTML=""},4200)}
+window.addEventListener("error",e=>{try{toast("Algo tropeçou aqui. Recarrega a página que a mesa continua de onde parou.")}catch(_){}});
+function confetti(){
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  const colors=["#ffb340","#ff6b6b","#3ddc97","#5ec8e6","#ff7ac3"];
+  let h='<div class="confetti">';
+  for(let i=0;i<42;i++){h+='<i style="left:'+(Math.random()*100)+'%;background:'+pick(colors)+
+    ';animation-duration:'+(1.6+Math.random()*1.6)+'s;animation-delay:'+(Math.random()*.5)+'s"></i>'}
+  $("#confetti-slot").innerHTML=h+"</div>";
+  setTimeout(()=>{$("#confetti-slot").innerHTML=""},3800);
+}
+const AV_COLORS=["#ffb340","#ff7ac3","#3ddc97","#5ec8e6","#ff6b6b","#c39bff","#ffe066","#7ae0c3"];
+function avatarColor(name){let s=0;for(const c of String(name))s+=c.charCodeAt(0);return AV_COLORS[s%AV_COLORS.length]}
+
+/* ================= MQTT mínimo (3.1.1 sobre WebSocket seguro) ================= */
+const BROKERS=[
+  "wss://broker.hivemq.com:8884/mqtt",
+  "wss://broker.emqx.io:8084/mqtt",
+  "wss://mqtt.eclipseprojects.io:443/mqtt",
+  "wss://test.mosquitto.org:8081/mqtt",
+  "wss://broker-cn.emqx.io:8084/mqtt"
+];
+const _enc=new TextEncoder(),_dec=new TextDecoder();
+function _rl(n){const o=[];do{let b=n%128;n=Math.floor(n/128);if(n>0)b|=128;o.push(b)}while(n>0);return o}
+function _str(s){const b=_enc.encode(s);return [(b.length>>8)&255,b.length&255,...b]}
+function _pkt(t,body){return new Uint8Array([t,..._rl(body.length),...body])}
+class MQTT{
+  constructor(url){this.url=url;this.buf=new Uint8Array(0);this.pid=1;this.connected=false;
+    this.onmsg=null;this.onclose=null;this.pingTimer=null}
+  connect(){
+    return new Promise((resolve,reject)=>{
+      let settled=false;
+      const fail=e=>{if(!settled){settled=true;clearTimeout(to);reject(e)}};
+      const to=setTimeout(()=>{fail(new Error("timeout"));this.close()},7000);
+      let ws;
+      try{ws=new WebSocket(this.url,"mqtt")}catch(e){fail(e);return}
+      this.ws=ws;ws.binaryType="arraybuffer";
+      ws.onopen=()=>{ws.send(_pkt(0x10,[..._str("MQTT"),4,0x02,0,30,..._str("nf-"+uid())]))};
+      ws.onerror=()=>fail(new Error("erro de conexão"));
+      ws.onclose=()=>{this.connected=false;clearInterval(this.pingTimer);
+        if(!settled)fail(new Error("fechou"));else if(this.onclose)this.onclose()};
+      this._onconnack=()=>{if(!settled){settled=true;clearTimeout(to);this.connected=true;
+        this.pingTimer=setInterval(()=>{try{ws.send(new Uint8Array([0xC0,0]))}catch(e){}},20000);
+        resolve()}};
+      ws.onmessage=ev=>this._feed(new Uint8Array(ev.data));
+    });
+  }
+  _feed(chunk){
+    const b=new Uint8Array(this.buf.length+chunk.length);
+    b.set(this.buf);b.set(chunk,this.buf.length);this.buf=b;
+    while(true){
+      if(this.buf.length<2)return;
+      let mult=1,len=0,i=1;
+      while(true){if(i>=this.buf.length)return;const byte=this.buf[i++];
+        len+=(byte&127)*mult;mult*=128;if(!(byte&128))break;if(i>5)return}
+      if(this.buf.length<i+len)return;
+      const type=this.buf[0]>>4,body=this.buf.slice(i,i+len);
+      this.buf=this.buf.slice(i+len);
+      if(type===2){if(this._onconnack)this._onconnack()}
+      else if(type===3&&body.length>=2){
+        const tl=(body[0]<<8)|body[1];
+        if(2+tl<=body.length&&this.onmsg)
+          this.onmsg(_dec.decode(body.slice(2,2+tl)),_dec.decode(body.slice(2+tl)));
+      }
+    }
+  }
+  subscribe(topic){if(!this.connected)return;const id=this.pid++;
+    try{this.ws.send(_pkt(0x82,[(id>>8)&255,id&255,..._str(topic),0]))}catch(e){}}
+  publish(topic,payload){if(!this.connected)return;
+    try{this.ws.send(_pkt(0x30,[..._str(topic),..._enc.encode(payload)]))}catch(e){}}
+  close(){clearInterval(this.pingTimer);this.connected=false;
+    try{this.ws&&this.ws.close()}catch(e){}}
+}
+/* ================= baralhos =================
+   Cada jogo tem cartas leves e de bobagem (humor de adulto que fala
+   bobagem). A proporção de bobagem sobe da Noite 1 à 4. Carta usada não repete. */
+const DECKS={
+mimica:{
+leve:[
+["escovar os dentes","Ação"],["andar de bicicleta","Ação"],["pescar","Ação"],["fazer um bolo","Ação"],
+["regar as plantas","Ação"],["trocar o pneu do carro","Ação"],["dançar forró","Ação"],["jogar futebol","Ação"],
+["nadar","Ação"],["cortar o cabelo de alguém","Profissão"],["passar roupa","Ação"],["varrer a casa","Ação"],
+["fazer churrasco","Ação"],["tocar violão","Ação"],["andar a cavalo","Ação"],["pular corda","Ação"],
+["fazer yoga","Ação"],["empinar pipa","Ação"],["montar uma barraca","Ação"],["lavar a louça","Ação"],
+["tirar uma selfie","Ação"],["jogar baralho","Ação"],["costurar","Ação"],["pintar uma parede","Ação"],
+["andar de patins","Ação"],["fazer café","Ação"],["descascar uma laranja","Ação"],["amarrar o cadarço","Ação"],
+["bombeiro apagando fogo","Profissão"],["dentista trabalhando","Profissão"],["garçom equilibrando bandeja","Profissão"],
+["mágico tirando coelho da cartola","Profissão"],["palhaço fazendo graça","Profissão"],["carteiro entregando cartas","Profissão"],
+["macaco comendo banana","Animal"],["galinha botando ovo","Animal"],["cachorro cavando buraco","Animal"],
+["dirigir um caminhão","Ação"],["jogar boliche","Ação"],["fazer ginástica","Ação"]
+],
+bobagem:[
+["tropeçar e fingir que foi de propósito", "Mico"],
+["dormir na reunião e acordar assustado", "Trabalho"],
+["procurar o celular falando no celular", "Celular"],
+["abrir a geladeira sem saber o que queria", "Cozinha"],
+["fingir que entendeu a piada", "Mico"],
+["dançar bêbado de sono", "Festa"],
+["tentar não rir em hora séria", "Mico"],
+["carregar sacola de mercado no dedo mindinho", "Mercado"],
+["falar com o cachorro como se ele respondesse", "Casa"],
+["dormir com o controle na mão", "Sofá"],
+["fazer pose pra foto e piscar", "Foto"],
+["esquecer o que ia falar no meio da frase", "Mico"],
+["comer escondido de madrugada", "Cozinha"],
+["brigar com a impressora", "Trabalho"],
+["tentar abrir pote emperrado", "Cozinha"],
+["andar descalço em chão quente", "Praia"],
+["fingir que está no celular pra fugir de conversa", "Mico"],
+["roncar e acordar com o próprio ronco", "Dormir"],
+["procurar os óculos usando os óculos", "Mico"],
+["fazer sinal de positivo sem ter ouvido nada", "Mico"],
+["dançar forró pisando no pé do par", "Festa"],
+["tentar não espirrar", "Mico"],
+["carregar a família inteira no carro", "Viagem"],
+["fazer churrasco e queimar a linguiça", "Churrasco"],
+["dormir na rede e cair dela", "Descanso"],
+["tentar montar móvel sem ler o manual", "Casa"],
+["falar alto achando que está de fone", "Celular"],
+["comer limão fazendo careta", "Comida"],
+["tentar pegar ônibus correndo", "Rua"],
+["fazer careta de quem mordeu limão azedo", "Comida"],
+["acordar atrasado e sair correndo", "Mico"],
+["tentar não bocejar vendo alguém bocejar", "Mico"],
+["dançar quadrilha de festa junina", "Festa"],
+["fazer selfie com a família inteira", "Foto"],
+["tentar fechar mala cheia demais", "Viagem"],
+["brigar pelo último pedaço de bolo", "Família"],
+["dormir no sofá e acordar com marca da almofada", "Sofá"],
+["tentar assobiar e só sair ar", "Mico"]
+]},
+impostor:{
+leve:[
+["praia","Lugar"],["churrasco","Evento"],["aeroporto","Lugar"],["farmácia","Lugar"],["casamento","Evento"],
+["academia","Lugar"],["cinema","Lugar"],["mercado","Lugar"],["fazenda","Lugar"],["escola","Lugar"],
+["hospital","Lugar"],["barbearia","Lugar"],["padaria","Lugar"],["camping","Evento"],["pescaria","Evento"],
+["aniversário","Evento"],["biblioteca","Lugar"],["zoológico","Lugar"],["piscina","Lugar"],["feira livre","Lugar"],
+["oficina mecânica","Lugar"],["salão de beleza","Lugar"],["parque","Lugar"],["museu","Lugar"],["teatro","Lugar"],
+["guarda-chuva","Objeto"],["travesseiro","Objeto"],["escova de dentes","Objeto"],["panela de pressão","Objeto"],
+["controle remoto","Objeto"],["rede de dormir","Objeto"],["violão","Objeto"],["geladeira","Objeto"]
+],
+bobagem:[
+["boteco", "Lugar"],
+["feira de domingo", "Evento"],
+["rodoviária", "Lugar"],
+["barbearia do bairro", "Lugar"],
+["churrasco de família", "Evento"],
+["grupo da família", "Celular"],
+["fila do banco", "Lugar"],
+["velório", "Evento"],
+["formatura", "Evento"],
+["bingo", "Evento"],
+["karaokê", "Evento"],
+["mercadinho da esquina", "Lugar"],
+["oficina do cunhado", "Lugar"],
+["salão da vizinha", "Lugar"],
+["piscina de plástico", "Quintal"],
+["rede de dormir", "Descanso"],
+["controle remoto", "Objeto"],
+["panela de pressão", "Cozinha"],
+["pote de sorvete com feijão", "Geladeira"],
+["chinelo perdido", "Casa"],
+["carregador de celular", "Objeto"],
+["boleto", "Conta"],
+["pix", "Celular"],
+["sogra", "Família"],
+["cunhado", "Família"],
+["vizinho fofoqueiro", "Bairro"],
+["festa junina", "Evento"],
+["aniversário surpresa", "Evento"]
+]},
+provavel:{
+leve:[
+"esquecer o aniversário de alguém importante","dormir no sofá no meio do filme","comer o último pedaço e fingir que não foi",
+"chorar vendo filme","chegar atrasado em tudo","perder o celular dentro de casa","falar sozinho",
+"dançar sem música nenhuma","roncar mais alto que todo mundo","gastar dinheiro com besteira",
+"brigar pelo controle remoto","esquecer onde estacionou o carro","mandar áudio de cinco minutos",
+"dormir com a TV ligada","comer escondido de madrugada","perder a paciência no trânsito",
+"fazer amizade com um desconhecido na fila","chorar de rir","esquecer o nome de um conhecido",
+"deixar a louça pra depois","dormir na rede e acordar todo torto","comer a comida dos outros na geladeira",
+"sumir na hora de lavar a louça","cantar desafinado no chuveiro","ficar uma hora no banho",
+"demorar pra se arrumar","esquecer a senha de tudo","tropeçar no nada","falar dormindo",
+"guardar pote de sorvete com feijão dentro"
+],
+bobagem:[
+"comer o último pedaço e culpar o cachorro",
+"dormir no meio da própria história",
+"mandar áudio de dez minutos contando um nada",
+"esquecer o nome do vizinho de vinte anos",
+"chorar de rir em hora imprópria",
+"gastar o salário com besteira no primeiro dia",
+"falar sozinho no mercado",
+"dormir com a boca aberta em viagem",
+"perder a chave dentro do bolso",
+"fazer amizade na fila e contar a vida inteira",
+"comer escondido e deixar a embalagem no lixo dos outros",
+"roncar e negar de manhã",
+"esquecer onde deixou o carro no estacionamento",
+"brigar pelo controle e dormir em cinco minutos",
+"demorar uma hora pra sair de casa",
+"tropeçar no ar e olhar pro chão com raiva",
+"guardar pote de sorvete com feijão",
+"falar dormindo e entregar um segredo bobo",
+"sumir na hora de lavar a louça",
+"cantar desafinado achando que arrasou",
+"ficar preso no banheiro sem papel",
+"comer a comida dos outros na geladeira",
+"esquecer a senha do próprio celular",
+"dormir na rede e acordar todo torto"
+]},
+eununca:{
+leve:[
+"andei de avião","quebrei um osso","dormi no cinema","comi sushi","fiquei sem bateria no pior momento",
+"esqueci o aniversário de alguém importante","chorei vendo filme","dancei sozinho em casa",
+"comi pizza no café da manhã","perdi um ônibus ou voo","fiquei preso no elevador","cantei no karaokê",
+"dormi de roupa","comi o último pedaço e culpei outra pessoa","fingi estar no celular pra evitar alguém",
+"dei uma desculpa pra faltar a um compromisso","esqueci onde estacionei","mandei mensagem pra pessoa errada",
+"falei sozinho na frente do espelho","dormi no sofá vendo filme","comi comida que caiu no chão",
+"fiquei acordado a noite inteira","andei de cavalo","naveguei de barco","vi neve de verdade",
+"comi algo sem saber o que era","dormi em rede","fiz uma viagem sozinho","esqueci a chave dentro de casa",
+"ri na hora errada"
+],
+bobagem:[
+"comi o último pedaço e culpei outra pessoa",
+"dormi no meio de uma conversa",
+"mandei mensagem pra pessoa errada",
+"fingi estar no celular pra fugir de alguém",
+"comi comida que caiu no chão",
+"esqueci o nome de um conhecido na frente dele",
+"dormi de roupa e acordei atrasado",
+"falei sozinho na frente do espelho",
+"comi pizza fria no café da manhã",
+"perdi o celular dentro de casa",
+"chorei de rir em hora séria",
+"dancei sozinho na cozinha",
+"esqueci onde estacionei o carro",
+"dei desculpa esfarrapada pra faltar a compromisso",
+"dormi no sofá e acordei de madrugada",
+"comi escondido de madrugada",
+"fiquei preso no elevador",
+"cantei karaokê desafinado",
+"tropecei no nada em público",
+"esqueci a chave dentro de casa",
+"ri na hora errada",
+"dormi em rede e caí",
+"fiz compra por impulso e me arrependi",
+"falei dormindo"
+]},
+escreveu:{
+leve:[
+"Qual foi o maior mico da sua vida?","Qual foi a pior compra que você já fez?",
+"Qual talento inútil você tem?","Que comida você finge gostar?",
+"Qual é o seu maior medo bobo?","Que apelido vergonhoso você já teve?",
+"Qual foi o pior presente que você já recebeu?","Que mania estranha você tem?",
+"Qual foi a coisa mais estranha que você já comeu?","Que superpoder inútil você queria ter?",
+"Qual foi a maior mentira que você contou pros seus pais?","Que objeto você guarda sem motivo nenhum?",
+"Qual foi o seu pior corte de cabelo?","O que você faz quando ninguém está olhando?",
+"Qual foi o seu pior emprego ou tarefa da vida?","Que música vergonhosa você sabe cantar inteira?",
+"Qual é a desculpa que você mais usa?","O que tem na sua bolsa ou bolso agora que ninguém imagina?",
+"Qual foi a maior vergonha que você passou em público?","Que regra da casa você sempre quebrava?",
+"Qual é o seu maior gasto bobo?","O que você faria com um dia inteiro só pra você?",
+"Qual foi o presente mais estranho que você já deu?","Que habilidade você finge ter mas não tem?",
+"Qual é a sua maior preguiça do dia a dia?","O que você nunca contaria num almoço de família?"
+],
+bobagem:[
+"Qual foi o maior mico que você já pagou em público?",
+"Qual é a sua maior preguiça que ninguém imagina?",
+"Que comida você come escondido?",
+"Qual foi a pior desculpa que você já deu?",
+"Que mania estranha você tem e não conta pra ninguém?",
+"Qual foi a maior vergonha que você passou na família?",
+"O que tem no seu celular que ninguém pode ver?",
+"Qual foi a compra mais besta da sua vida?",
+"Que apelido vergonhoso você já teve?",
+"Qual talento inútil você tem?",
+"O que você faz quando ninguém está olhando?",
+"Qual foi o pior presente que você já deu?",
+"Que regra da casa você sempre quebrava?",
+"Qual é o seu maior medo bobo?",
+"Que música vergonhosa você sabe cantar inteira?",
+"Qual foi o seu pior corte de cabelo?",
+"O que você nunca contaria num almoço de família?",
+"Qual foi a maior mentira boba que você contou?",
+"Que objeto você guarda sem motivo nenhum?",
+"Qual é a desculpa que você mais usa?",
+"Qual foi a coisa mais estranha que você já comeu?",
+"Se seu celular falasse, o que ele entregaria de você?"
+]},
+frase:{
+leve:[
+"Na minha família, quem manda mesmo é…","Se eu ganhasse na loteria amanhã, a primeira coisa seria…",
+"Meu maior talento escondido é…","Domingo perfeito tem que ter…","Eu finjo que entendo de…",
+"A pior desculpa que eu já dei foi…","Se eu fosse um animal, eu seria… porque…",
+"Na geladeira da minha casa nunca falta…","Meu eu de 15 anos ficaria chocado que eu…",
+"A regra da casa que eu sempre quebro é…","Se eu pudesse apagar um mico da vida, seria…",
+"Meu maior gasto bobo foi…","Quando eu fico nervoso, eu…","A comida que me ganha fácil é…",
+"Se eu tivesse um superpoder, eu usaria pra…","O apelido perfeito pra mim seria… porque…",
+"Na próxima viagem em família, eu proíbo…","Meu maior medo bobo é…",
+"Se eu fosse presidente por um dia, eu decretava…","A frase que eu mais ouço em casa é…",
+"Eu sou a pessoa da família que sempre…","Meu talento pra festa é…",
+"Se dinheiro não fosse problema, eu moraria…","A pior moda que eu já segui foi…"
+],
+bobagem:[
+"Na minha família, quem manda mesmo é…",
+"Meu maior talento escondido é…",
+"Eu finjo que entendo de…",
+"A pior desculpa que eu já dei foi…",
+"Meu eu de 15 anos ficaria chocado que eu…",
+"Se eu ganhasse na loteria, a primeira besteira seria…",
+"Domingo perfeito tem que ter…",
+"Na geladeira da minha casa nunca falta…",
+"Eu sou a pessoa da família que sempre…",
+"Meu maior gasto bobo foi…",
+"Quando eu fico nervoso, eu…",
+"A comida que me ganha fácil é…",
+"Se eu tivesse um superpoder inútil, seria…",
+"O apelido perfeito pra mim seria… porque…",
+"Na próxima viagem em família, eu proíbo…",
+"Meu maior medo bobo é…",
+"Se eu fosse presidente por um dia, eu decretava…",
+"A frase que eu mais ouço em casa é…",
+"Meu talento pra festa é…",
+"A pior moda que eu já segui foi…"
+]},
+tribunal:{
+leve:[
+"comer o último pedaço de bolo e culpar o cachorro","roncar mais alto que um trator",
+"deixar a louça na pia fingindo que não viu","roubar a coberta a noite inteira",
+"demorar uma hora no banho","falar durante o filme inteiro","comer a comida dos outros na geladeira",
+"atrasar em todo compromisso","sumir na hora de pagar a conta","dormir no meio da conversa",
+"usar todo o papel higiênico e não repor","cantar desafinado acordando a casa toda",
+"deixar roupa jogada no chão","monopolizar o controle remoto","comer a pipoca alheia sem pedir",
+"esquecer de tirar o lixo","deixar a toalha molhada em cima da cama","falar alto no celular em lugar público",
+"demorar pra responder mensagem importante","guardar pote vazio de volta na geladeira",
+"ocupar o banheiro bem na hora que todo mundo precisa","fazer barulho comendo",
+"deixar o carro sem combustível","prometer que vai ajudar e sumir"
+],
+bobagem:[
+"comer o último pedaço de bolo e culpar o cachorro",
+"roncar a noite toda e negar de manhã",
+"deixar a louça na pia fingindo que não viu",
+"roubar a coberta a noite inteira",
+"demorar uma hora no banho",
+"falar durante o filme inteiro",
+"comer a comida dos outros na geladeira",
+"atrasar em todo compromisso",
+"sumir na hora de pagar a conta",
+"dormir no meio da conversa",
+"usar todo o papel higiênico e não repor",
+"cantar desafinado acordando a casa toda",
+"deixar roupa jogada no chão",
+"monopolizar o controle remoto",
+"comer a pipoca alheia sem pedir",
+"esquecer de tirar o lixo",
+"deixar a toalha molhada em cima da cama",
+"falar alto no celular em lugar público",
+"demorar pra responder mensagem importante",
+"guardar pote vazio de volta na geladeira"
+]}
+};
+const PENAS=[
+"lavar a louça do próximo jantar","fazer café pra todo mundo amanhã cedo",
+"dançar uma música inteira na frente de todos","elogiar cada pessoa da mesa, olhando nos olhos",
+"ficar 30 minutos sem celular","servir as bebidas pelo resto da noite",
+"contar um mico que ninguém aqui sabe","fazer massagem nos ombros de quem o juiz escolher",
+"cantar o refrão da música que a mesa escolher","arrumar a mesa do café da manhã",
+"fazer 10 agachamentos contando em voz alta","falar com sotaque inventado por 5 minutos"
+];
+const BOT_ANSWERS=[
+"Isso aí eu conto só depois da segunda cerveja.","Prefiro não comentar, meritíssimo.",
+"Foi culpa do meu irmão. Sempre é.","Aconteceu uma vez e eu nego até hoje.",
+"Se eu contar, a família me deserdada.","Olha… eu tinha bebido um pouquinho.",
+"Foi sem querer querendo.","Isso é segredo de Estado.",
+"Eu era jovem e inconsequente.","Ninguém provou nada até hoje."
+];
+const BOT_FRASES=[
+"…e ninguém aqui pode provar o contrário.","…mas só depois do café.","…e ainda peço bis.",
+"…do jeitinho que a família gosta.","…sem contar pra ninguém.","…e acordo sem lembrar de nada.",
+"…porque eu sou desses.","…e ainda sobra pra contar história."
+];
+const GAMES={
+  mimica:{nome:"Mímica",desc:"A palavra aparece só no celular de quem vai mimicar. 75 segundos no relógio.",cor:"#ffb340",unlock:1,
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#2a1600" stroke-width="2" stroke-linecap="round"><path d="M4 20c6 0 16-4 16-14V4H14C7 4 4 9 4 14z"/><circle cx="15" cy="9" r="1.4" fill="#2a1600"/></svg>'},
+  provavel:{nome:"Quem é mais provável?",desc:"Todo mundo vota pelo celular. O resultado aparece de uma vez.",cor:"#5ec8e6",unlock:1,
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#062a38" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="#062a38"/></svg>'},
+  eununca:{nome:"Eu nunca",desc:"Já fiz, nunca fiz ou passar — sem levantar a mão, o placar entrega.",cor:"#3ddc97",unlock:1,
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#04301d" stroke-width="2" stroke-linecap="round"><path d="M7 21v-8a2 2 0 0 1 4 0V5a2 2 0 0 1 4 0v6a2 2 0 0 1 4 0v4c0 4-3 6-7 6S7 21 7 21z"/></svg>'},
+  escreveu:{nome:"Quem escreveu isso?",desc:"Todo mundo digita, as respostas vêm anônimas na mesma fonte. Adivinha o autor.",cor:"#ff7ac3",unlock:1,
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#3d0a26" stroke-width="2" stroke-linecap="round"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg>'},
+  impostor:{nome:"O Impostor",desc:"Quatro recebem a palavra secreta. Um recebe só: IMPOSTOR. Blefa ou cai.",cor:"#ff6b6b",unlock:1,
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#33060a" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>'},
+  frase:{nome:"Complete a frase",desc:"Todo mundo completa, vota na mais engraçada e o autor aparece no fim.",cor:"#c39bff",unlock:2,
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#2a1450" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15l4 4m0-4l-4 4"/></svg>'},
+  tribunal:{nome:"Tribunal da Família",desc:"Um réu, uma acusação absurda, defesa no relógio e veredito da mesa.",cor:"#ffe066",unlock:3,
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#3a2c00" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M5 21h14M12 6v12"/><path d="M12 6L6 6m6 0h6"/><path d="M3 12l3-6 3 6a3.5 3.5 0 0 1-6 0zM15 12l3-6 3 6a3.5 3.5 0 0 1-6 0z"/></svg>'}
+};
+const BOBAGEM_RATIO={1:.25,2:.4,3:.55,4:.7};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ================= estado global do cliente ================= */
+let role=null,myId=null,myName="",roomCode="";
+let H=null;                 // estado autoritativo (só no aparelho do anfitrião)
+let pub=null,priv=null;     // projeção pública + privada deste jogador
+let mqtt=null,connStatus="offline",connGen=0,searchAttempt=0,lastStateAt=0;
+let drafts={name:"",code:"",answer:""};
+let guessSel={},guessRid=null,showScores=false,confirmLeave=false,confirmReset=false;
+let lastSig="",lastPhaseKey="",botScheduled=new Set(),joinError="";
+const baseTopic=()=> "noitefamilia/v1/"+roomCode;
+const playerById=(list,id)=>(list||[]).find(p=>p.id===id);
+const nameOf=id=>{const p=playerById(pub?pub.players:(H?H.players:[]),id);return p?p.name:"?"};
+
+/* ================= anfitrião: estado e projeções ================= */
+function newHostState(code,hostId,hostName){
+  return {v:1,code,night:1,hostId,seq:0,phase:"lobby",game:null,round:null,celebrate:null,
+    seenUnlock:{},used:{},turns:{mimica:0,tribunal:0},ridSeq:0,
+    players:[{id:hostId,name:hostName,bot:false,score:0,online:true,lastSeen:now()}]};
+}
+function persistHost(){if(H)store.set("nf_host_"+H.code,H)}
+function projectPublic(){
+  const r=H.round;let pr=null;
+  if(r){
+    pr={rid:r.rid,game:r.game,phase:r.phase,participants:r.participants,deadline:r.deadline||null,
+      performer:r.performer||null,defendant:r.defendant||null,speakingOrder:r.speakingOrder||null,
+      prompt:null,answers:null,votedIds:Object.keys(r.votes||{}),
+      answeredIds:Object.keys(r.answers||{}),guessedIds:Object.keys(r.guesses||{}),
+      confirmedIds:Object.keys(r.confirmed||{}),choiceIds:Object.keys(r.choices||{}),
+      gains:null,lines:null,resultTitle:null,reveal:null};
+    if(["provavel","eununca","escreveu","frase","tribunal"].includes(r.game))pr.prompt=r.card.text;
+    if((r.game==="escreveu"||r.game==="frase")&&r.shuffled&&(r.phase==="guess"||r.phase==="frase_vote"||r.phase==="result")){
+      pr.answers=r.shuffled.map(a=>({aid:a.aid,text:a.text,
+        author:r.phase==="result"?a.author:null,
+        votes:r.phase==="result"?(r.answerVotes?r.answerVotes[a.aid]||0:0):null}));
+    }
+    if(r.phase==="result"){
+      pr.gains=r.gains;pr.lines=r.lines;pr.resultTitle=r.resultTitle;pr.reveal=r.reveal;
+      pr.votes=r.votes;pr.choices=r.choices;
+    }
+    if(r.game==="impostor"&&r.phase==="impostor_guess")pr.reveal={impostor:r.impostor};
+  }
+  return {code:H.code,night:H.night,phase:H.phase,game:H.game,celebrate:H.celebrate,seq:H.seq,
+    players:H.players.map(p=>({id:p.id,name:p.name,bot:!!p.bot,score:p.score,online:!!p.online,isHost:p.id===H.hostId})),
+    round:pr};
+}
+function projectPrivate(pid){
+  const r=H.round;const out={secret:null,my:{},notice:null};
+  if(!r)return out;
+  if(r.notice&&r.notice[pid])out.notice=r.notice[pid];
+  if(r.game==="mimica"&&r.performer===pid&&(r.phase==="mimica_ready"||r.phase==="mimica_play"))
+    out.secret={word:r.card.text,cat:r.card.cat};
+  if(r.game==="impostor"&&r.participants.includes(pid)&&["card","talk","vote"].includes(r.phase))
+    out.secret=(r.impostor===pid)?{impostor:true}:{word:r.card.text,cat:r.card.cat};
+  out.my={
+    voted:!!(r.votes&&r.votes[pid]),voteTarget:r.votes?r.votes[pid]||null:null,
+    choice:r.choices?r.choices[pid]||null:null,
+    answered:!!(r.answers&&pid in r.answers),
+    guessed:!!(r.guesses&&r.guesses[pid]),
+    confirmed:!!(r.confirmed&&r.confirmed[pid])
+  };
+  return out;
+}
+function publishAll(){
+  if(role!=="host"||!mqtt||!mqtt.connected||!H)return;
+  mqtt.publish(baseTopic()+"/all",JSON.stringify({t:"state",s:pub}));
+  for(const p of H.players){
+    if(p.bot)continue;
+    mqtt.publish(baseTopic()+"/p/"+p.id,JSON.stringify({t:"priv",s:projectPrivate(p.id)}));
+  }
+}
+function afterChange(){
+  if(!H)return;
+  H.seq++;persistHost();
+  pub=projectPublic();priv=projectPrivate(myId);
+  publishAll();render();scheduleBots();
+}
+function drawCard(game){
+  if(!H.used[game])H.used[game]=[];
+  for(let attempt=0;attempt<2;attempt++){
+    const first=Math.random()<BOBAGEM_RATIO[H.night]?"bobagem":"leve";
+    for(const heat of [first,first==="bobagem"?"leve":"bobagem"]){
+      const pool=DECKS[game][heat];
+      const avail=pool.map((c,i)=>i).filter(i=>!H.used[game].includes(game+":"+heat+":"+i));
+      if(avail.length){
+        const i=pick(avail);H.used[game].push(game+":"+heat+":"+i);
+        const c=pool[i];
+        return Array.isArray(c)?{text:c[0],cat:c[1],heat}:{text:c,cat:null,heat};
+      }
+    }
+    H.used[game]=[]; // baralho esgotado: reembaralha
+  }
+}
+function finishRound(gains,title,lines,reveal){
+  const r=H.round;if(!r||r.scored)return;
+  r.scored=true;r.phase="result";r.deadline=null;
+  r.gains=gains;r.resultTitle=title;r.lines=lines;r.reveal=reveal||{};
+  for(const pid in gains){const p=playerById(H.players,pid);if(p)p.score+=gains[pid]}
+}
+function startGame(game){
+  const meta=GAMES[game];if(!meta)return;
+  if(H.night<meta.unlock)return;
+  const parts=H.players.filter(p=>p.bot||p.online||p.id===H.hostId).map(p=>p.id);
+  if(parts.length<3){toast("Precisa de pelo menos 3 jogadores na mesa.");return}
+  H.game=game;H.phase="game";H.celebrate=null;
+  const r={rid:++H.ridSeq,game,phase:"",participants:parts,card:drawCard(game),deadline:null,
+    votes:{},choices:{},answers:{},guesses:{},confirmed:{},shuffled:null,answerVotes:null,
+    performer:null,defendant:null,impostor:null,speakingOrder:null,notice:{},
+    gains:null,lines:null,resultTitle:null,reveal:null,scored:false};
+  if(game==="mimica"){r.phase="mimica_ready";
+    r.performer=parts[H.turns.mimica%parts.length];H.turns.mimica++}
+  else if(game==="provavel")r.phase="vote";
+  else if(game==="eununca")r.phase="choice";
+  else if(game==="escreveu"||game==="frase")r.phase="write";
+  else if(game==="impostor"){r.phase="card";r.impostor=pick(parts);
+    r.speakingOrder=shuffle(parts)}
+  else if(game==="tribunal"){r.phase="defense";
+    r.defendant=parts[H.turns.tribunal%parts.length];H.turns.tribunal++;
+    r.deadline=now()+60000}
+  H.round=r;botScheduled.clear();
+}
+function eligibleVoters(r){
+  if(r.game==="tribunal")return r.participants.filter(id=>id!==r.defendant);
+  return r.participants;
+}
+function allDone(r,map,eligible){
+  return (eligible||r.participants).every(id=>id in map);
+}
+/* ---- revelações ---- */
+function revealProvavel(){
+  const r=H.round,counts={};
+  for(const pid in r.votes)counts[r.votes[pid]]=(counts[r.votes[pid]]||0)+1;
+  const max=Math.max(0,...Object.values(counts));
+  const winners=Object.keys(counts).filter(id=>counts[id]===max&&max>0);
+  const gains={};
+  for(const pid in r.votes)if(winners.includes(r.votes[pid]))gains[pid]=1;
+  finishRound(gains,
+    winners.length?("A mesa apontou pra "+winners.map(nameOf).join(" e ")+"!"):"Ninguém votou…",
+    ["Quem votou na pessoa mais apontada ganha 1 ponto."],
+    {counts});
+}
+function revealEuNunca(){
+  const r=H.round,gains={};let ja=0,nunca=0,passou=0;
+  for(const pid in r.choices){
+    if(r.choices[pid]==="ja"){gains[pid]=1;ja++}
+    else if(r.choices[pid]==="nunca")nunca++;else passou++;
+  }
+  finishRound(gains,ja?ja+" pessoa(s) já fez isso!":"Ninguém aqui já fez… será?",
+    ["Quem já fez ganha 1 ponto de vivência."+(passou?" "+passou+" pessoa(s) passou em silêncio.":"")],{});
+}
+function closeWriting(){
+  const r=H.round;
+  const entries=Object.keys(r.answers).filter(pid=>r.answers[pid]).map(pid=>({author:pid,text:r.answers[pid]}));
+  if(entries.length<2){
+    finishRound({},"Poucas respostas","A rodada murchou. Bora pra próxima!",{});return;
+  }
+  r.shuffled=shuffle(entries).map((e,i)=>({aid:"a"+i,text:e.text,author:e.author}));
+  r.phase=(r.game==="escreveu")?"guess":"frase_vote";
+  r.votes={};botScheduled.clear();
+}
+function revealEscreveu(){
+  const r=H.round,gains={},lines=[];
+  for(const pid in r.guesses){
+    let hits=0;
+    for(const a of r.shuffled){
+      if(a.author===pid)continue;
+      if(r.guesses[pid][a.aid]===a.author)hits++;
+    }
+    if(hits)gains[pid]=hits;
+    lines.push(nameOf(pid)+" acertou "+hits+" autor(es).");
+  }
+  finishRound(gains,"Autores revelados!",lines,{});
+}
+function revealFrase(){
+  const r=H.round,counts={};
+  for(const pid in r.votes)counts[r.votes[pid]]=(counts[r.votes[pid]]||0)+1;
+  r.answerVotes=counts;
+  const max=Math.max(0,...Object.values(counts));
+  const winAids=Object.keys(counts).filter(a=>counts[a]===max&&max>0);
+  const gains={};
+  for(const a of r.shuffled)if(winAids.includes(a.aid))gains[a.author]=(gains[a.author]||0)+2;
+  for(const pid in r.votes)if(winAids.includes(r.votes[pid]))gains[pid]=(gains[pid]||0)+1;
+  const winNames=r.shuffled.filter(a=>winAids.includes(a.aid)).map(a=>nameOf(a.author));
+  finishRound(gains,winNames.length?("A frase vencedora é de "+winNames.join(" e ")+"!"):"Sem votos…",
+    ["Autor da frase mais votada: +2. Quem votou nela: +1."],{});
+}
+function resolveImpostorVote(){
+  const r=H.round,counts={};
+  for(const pid in r.votes)counts[r.votes[pid]]=(counts[r.votes[pid]]||0)+1;
+  const impVotes=counts[r.impostor]||0;
+  const maxOther=Math.max(0,...Object.keys(counts).filter(id=>id!==r.impostor).map(id=>counts[id]));
+  if(impVotes>maxOther&&impVotes>0){
+    r.phase="impostor_guess";r.deadline=null;botScheduled.clear();
+  }else{
+    finishRound({[r.impostor]:3},"O impostor escapou!",
+      [nameOf(r.impostor)+" era o impostor e blefou até o fim. A palavra era “"+r.card.text+"”."],
+      {impostor:r.impostor,word:r.card.text,counts});
+  }
+}
+function impostorGuessResult(correct){
+  const r=H.round,gains={};
+  const rightVoters=Object.keys(r.votes).filter(pid=>r.votes[pid]===r.impostor);
+  if(correct){gains[r.impostor]=2;for(const pid of rightVoters)gains[pid]=1}
+  else{for(const pid of rightVoters)gains[pid]=2}
+  finishRound(gains,correct?"Pegaram o impostor, mas ele adivinhou a palavra!":"Impostor pego e sem saída!",
+    [nameOf(r.impostor)+" era o impostor. A palavra era “"+r.card.text+"”.",
+     correct?"Impostor +2, quem votou certo +1.":"Quem votou certo +2."],
+    {impostor:r.impostor,word:r.card.text});
+}
+function revealTribunal(){
+  const r=H.round;let culpado=0,inocente=0;
+  for(const pid in r.votes){if(r.votes[pid]==="culpado")culpado++;else inocente++}
+  const guilty=culpado>inocente;
+  const gains={};
+  for(const pid in r.votes)if((r.votes[pid]==="culpado")===guilty)gains[pid]=1;
+  if(!guilty)gains[r.defendant]=(gains[r.defendant]||0)+2;
+  const pena=guilty?pick(PENAS):null;
+  finishRound(gains,guilty?"CULPADO!":"INOCENTE!",
+    [nameOf(r.defendant)+" — "+culpado+" voto(s) culpado, "+inocente+" inocente.",
+     guilty?("Pena: "+pena+"."):"A defesa convenceu a mesa. Réu +2, quem votou inocente +1."],
+    {guilty,pena,culpado,inocente});
+}
+function finishMimica(kind,guesserId){
+  const r=H.round,gains={};let title,lines;
+  if(kind==="guessed"&&guesserId){
+    gains[r.performer]=2;gains[guesserId]=(gains[guesserId]||0)+2;
+    title=nameOf(guesserId)+" acertou!";
+    lines=[nameOf(r.performer)+" mimou e "+nameOf(guesserId)+" matou a charada. +2 pra cada um."];
+  }else if(kind==="skip"){
+    title="Pulou!";lines=["Ninguém acertou dessa vez."];
+  }else{
+    title="Tempo esgotado!";lines=["O relógio venceu a mímica."];
+  }
+  finishRound(gains,title,lines,{word:r.card.text,cat:r.card.cat});
+}
+function forceAdvance(){
+  const r=H.round;if(!r||r.phase==="result")return;
+  if(r.game==="mimica")finishMimica("skip");
+  else if(r.game==="provavel"&&r.phase==="vote")revealProvavel();
+  else if(r.game==="eununca")revealEuNunca();
+  else if((r.game==="escreveu"||r.game==="frase")&&r.phase==="write")closeWriting();
+  else if(r.game==="escreveu"&&r.phase==="guess")revealEscreveu();
+  else if(r.game==="frase"&&r.phase==="frase_vote")revealFrase();
+  else if(r.game==="impostor"&&r.phase==="card"){r.phase="talk";r.deadline=now()+180000;botScheduled.clear()}
+  else if(r.game==="impostor"&&r.phase==="talk"){r.phase="vote";r.deadline=null;botScheduled.clear()}
+  else if(r.game==="impostor"&&r.phase==="vote")resolveImpostorVote();
+  else if(r.game==="tribunal"&&r.phase==="defense"){r.phase="vote";r.deadline=null;botScheduled.clear()}
+  else if(r.game==="tribunal"&&r.phase==="vote")revealTribunal();
+}
+/* ---- ações (anfitrião valida tudo) ---- */
+function handleAction(pid,act,d){
+  d=d||{};const p=playerById(H.players,pid);if(!p)return;
+  const isHost=pid===H.hostId;const r=H.round;
+  const hostOnly=["startGame","setNight","toLobby","nextRound","force","addBot","removePlayer",
+    "resetScores","newVacation","impostorGuess","dismissCelebrate"];
+  if(hostOnly.includes(act)&&!isHost)return;
+  switch(act){
+    case "setNight":{
+      const n=Math.min(4,Math.max(1,d.n|0));H.night=n;
+      for(const g in GAMES)if(GAMES[g].unlock===n&&n>1&&!H.seenUnlock[g]){
+        H.seenUnlock[g]=true;H.celebrate=g}
+      break}
+    case "dismissCelebrate":H.celebrate=null;break;
+    case "startGame":startGame(d.game);break;
+    case "nextRound":if(H.game)startGame(H.game);break;
+    case "toLobby":H.phase="lobby";H.round=null;H.game=null;break;
+    case "force":forceAdvance();break;
+    case "addBot":{
+      if(H.players.length>=8)return;
+      const names=["Robô Zé","Robô Lola","Robô Beto","Robô Nina","Robô Rafa","Robô Gabi","Robô Téo"];
+      const nm=names.find(n=>!H.players.some(x=>x.name===n))||"Robô";
+      H.players.push({id:"bot-"+uid(),name:nm,bot:true,score:0,online:true,lastSeen:now()});
+      break}
+    case "removePlayer":
+      if(d.id!==H.hostId&&H.phase==="lobby")H.players=H.players.filter(x=>x.id!==d.id);
+      break;
+    case "resetScores":H.players.forEach(x=>x.score=0);break;
+    case "newVacation":
+      H.players.forEach(x=>x.score=0);H.used={};H.night=1;H.seenUnlock={};
+      H.celebrate=null;H.phase="lobby";H.round=null;H.game=null;break;
+    case "impostorGuess":
+      if(r&&r.game==="impostor"&&r.phase==="impostor_guess")impostorGuessResult(!!d.correct);
+      break;
+    case "mimicaStart":
+      if(r&&r.game==="mimica"&&r.phase==="mimica_ready"&&(pid===r.performer||isHost)){
+        r.phase="mimica_play";r.deadline=now()+75000;botScheduled.clear()}
+      break;
+    case "mimicaGuessed":
+      if(r&&r.game==="mimica"&&r.phase==="mimica_play"&&(pid===r.performer||isHost)&&
+         r.participants.includes(d.guesserId)&&d.guesserId!==r.performer)
+        finishMimica("guessed",d.guesserId);
+      break;
+    case "mimicaSkip":
+      if(r&&r.game==="mimica"&&(r.phase==="mimica_play"||r.phase==="mimica_ready")&&(pid===r.performer||isHost))
+        finishMimica("skip");
+      break;
+    case "vote":
+      if(!r||!r.participants.includes(pid))return;
+      if(r.game==="provavel"&&r.phase==="vote"&&r.participants.includes(d.target)){
+        r.votes[pid]=d.target;
+        if(allDone(r,r.votes))revealProvavel();
+      }else if(r.game==="impostor"&&r.phase==="vote"&&r.participants.includes(d.target)&&d.target!==pid){
+        r.votes[pid]=d.target;
+        if(allDone(r,r.votes))resolveImpostorVote();
+      }else if(r.game==="frase"&&r.phase==="frase_vote"&&r.shuffled){
+        const a=r.shuffled.find(x=>x.aid===d.target);
+        if(!a)return;
+        if(a.author===pid){r.notice[pid]="Na sua própria frase não vale 😏 vota em outra.";break}
+        delete r.notice[pid];r.votes[pid]=d.target;
+        if(allDone(r,r.votes))revealFrase();
+      }else if(r.game==="tribunal"&&r.phase==="vote"&&pid!==r.defendant&&
+               (d.target==="culpado"||d.target==="inocente")){
+        r.votes[pid]=d.target;
+        if(allDone(r,r.votes,eligibleVoters(r)))revealTribunal();
+      }
+      break;
+    case "euNunca":
+      if(r&&r.game==="eununca"&&r.phase==="choice"&&r.participants.includes(pid)&&
+         ["ja","nunca","passar"].includes(d.choice)){
+        r.choices[pid]=d.choice;
+        if(allDone(r,r.choices))revealEuNunca();
+      }
+      break;
+    case "answer":
+      if(r&&(r.game==="escreveu"||r.game==="frase")&&r.phase==="write"&&r.participants.includes(pid)){
+        const txt=String(d.text||"").trim().slice(0,180);
+        r.answers[pid]=txt||null;
+        if(allDone(r,r.answers))closeWriting();
+      }
+      break;
+    case "guess":
+      if(r&&r.game==="escreveu"&&r.phase==="guess"&&r.participants.includes(pid)&&d.guesses){
+        const g={};
+        for(const a of r.shuffled)if(r.participants.includes(d.guesses[a.aid]))g[a.aid]=d.guesses[a.aid];
+        r.guesses[pid]=g;
+        if(allDone(r,r.guesses))revealEscreveu();
+      }
+      break;
+    case "confirmCard":
+      if(r&&r.game==="impostor"&&r.phase==="card"&&r.participants.includes(pid)){
+        r.confirmed[pid]=true;
+        if(allDone(r,r.confirmed)){r.phase="talk";r.deadline=now()+180000;botScheduled.clear()}
+      }
+      break;
+    case "endDefense":
+      if(r&&r.game==="tribunal"&&r.phase==="defense"&&(pid===r.defendant||isHost)){
+        r.phase="vote";r.deadline=null;botScheduled.clear()}
+      break;
+    default:return;
+  }
+  afterChange();
+}
+/* ---- robôs de teste (só pra testar sozinho / completar a mesa) ---- */
+function botAction(botId){
+  const r=H&&H.round;if(!r)return;
+  const others=r.participants.filter(id=>id!==botId);
+  if(r.game==="mimica"&&r.performer===botId){
+    if(r.phase==="mimica_ready")return handleAction(botId,"mimicaStart");
+    if(r.phase==="mimica_play")
+      return Math.random()<.75?handleAction(botId,"mimicaGuessed",{guesserId:pick(others)})
+                              :handleAction(botId,"mimicaSkip");
+  }
+  if(r.phase==="vote"&&!(botId in r.votes)){
+    if(r.game==="provavel")return handleAction(botId,"vote",{target:pick(r.participants)});
+    if(r.game==="impostor")return handleAction(botId,"vote",{target:pick(others)});
+    if(r.game==="tribunal"&&botId!==r.defendant)
+      return handleAction(botId,"vote",{target:Math.random()<.6?"culpado":"inocente"});
+  }
+  if(r.game==="frase"&&r.phase==="frase_vote"&&!(botId in r.votes)&&r.shuffled){
+    const opts=r.shuffled.filter(a=>a.author!==botId);
+    if(opts.length)return handleAction(botId,"vote",{target:pick(opts).aid});
+  }
+  if(r.game==="eununca"&&r.phase==="choice"&&!(botId in r.choices)){
+    const x=Math.random();
+    return handleAction(botId,"euNunca",{choice:x<.5?"ja":x<.85?"nunca":"passar"});
+  }
+  if((r.game==="escreveu"||r.game==="frase")&&r.phase==="write"&&!(botId in r.answers)){
+    return handleAction(botId,"answer",{text:r.game==="escreveu"?pick(BOT_ANSWERS):pick(BOT_FRASES)});
+  }
+  if(r.game==="escreveu"&&r.phase==="guess"&&!(botId in r.guesses)&&r.shuffled){
+    const g={};for(const a of r.shuffled)g[a.aid]=pick(others.length?others:r.participants);
+    return handleAction(botId,"guess",{guesses:g});
+  }
+  if(r.game==="impostor"&&r.phase==="card"&&!r.confirmed[botId])
+    return handleAction(botId,"confirmCard");
+  if(r.game==="tribunal"&&r.phase==="defense"&&r.defendant===botId)
+    return handleAction(botId,"endDefense");
+}
+function scheduleBots(){
+  if(role!=="host"||!H||!H.round)return;
+  const r=H.round;
+  for(const pid of r.participants){
+    const p=playerById(H.players,pid);
+    if(!p||!p.bot)continue;
+    const key=r.rid+":"+r.phase+":"+pid;
+    if(botScheduled.has(key))continue;
+    botScheduled.add(key);
+    const delay=(r.game==="mimica"&&r.phase==="mimica_play"&&r.performer===pid)?9000
+      :(r.game==="tribunal"&&r.phase==="defense"&&r.defendant===pid)?6000
+      :900+Math.random()*2200;
+    setTimeout(()=>{if(H&&H.round&&H.round.rid===r.rid)botAction(pid)},delay);
+  }
+}
+/* ---- relógio do anfitrião: prazos e presença ---- */
+setInterval(()=>{
+  if(role!=="host"||!H)return;
+  const r=H.round;
+  if(r&&r.deadline&&now()>=r.deadline){
+    if(r.game==="mimica"&&r.phase==="mimica_play"){finishMimica("timeout");afterChange()}
+    else if(r.game==="impostor"&&r.phase==="talk"){r.phase="vote";r.deadline=null;botScheduled.clear();afterChange()}
+    else if(r.game==="tribunal"&&r.phase==="defense"){r.phase="vote";r.deadline=null;botScheduled.clear();afterChange()}
+  }
+},500);
+setInterval(()=>{
+  if(role!=="host"||!H)return;
+  let changed=false;
+  for(const p of H.players){
+    if(p.bot||p.id===H.hostId)continue;
+    const on=now()-(p.lastSeen||0)<14000;
+    if(on!==p.online){p.online=on;changed=true}
+  }
+  if(changed)afterChange();else publishAll();
+},3000);
+/* ---- mensagens que chegam ao anfitrião ---- */
+function hostOnMsg(topic,payload){
+  let m;try{m=JSON.parse(payload)}catch(e){return}
+  if(!m||!H)return;
+  if(m.t==="join"&&m.pid){
+    const existing=playerById(H.players,m.pid);
+    if(existing){existing.online=true;existing.lastSeen=now();afterChange();return}
+    if(H.players.length>=8){
+      if(mqtt&&mqtt.connected)mqtt.publish(baseTopic()+"/p/"+m.pid,
+        JSON.stringify({t:"error",msg:"A mesa já está cheia (8 jogadores)."}));
+      return;
+    }
+    let nm=String(m.name||"Convidado").trim().slice(0,16)||"Convidado";
+    if(H.players.some(p=>p.name.toLowerCase()===nm.toLowerCase())){
+      let i=2;while(H.players.some(p=>p.name===nm+" "+i))i++;nm=nm+" "+i;
+    }
+    H.players.push({id:m.pid,name:nm,bot:false,score:0,online:true,lastSeen:now()});
+    afterChange();
+    toast(nm+" entrou na mesa 🎉");
+  }else if(m.t==="act"&&m.pid){
+    const p=playerById(H.players,m.pid);
+    if(p){p.online=true;p.lastSeen=now()}
+    handleAction(m.pid,m.a,m.d);
+  }else if(m.t==="hb"&&m.pid){
+    const p=playerById(H.players,m.pid);
+    if(p){const was=p.online;p.online=true;p.lastSeen=now();if(!was)afterChange()}
+  }
+}
+
+/* ================= conexão (com busca entre brokers) ================= */
+function brokerOrder(){
+  const start=store.get("nf_broker")||0;const o=[];
+  for(let i=0;i<BROKERS.length;i++)o.push((start+i)%BROKERS.length);
+  return o;
+}
+let wakeLock=null;
+async function keepAwake(){
+  try{if(role==="host"&&navigator.wakeLock&&!wakeLock){
+    wakeLock=await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release",()=>{wakeLock=null});
+  }}catch(e){}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)keepAwake()});
+async function hostLoop(gen){
+  const order=brokerOrder();let i=0;
+  while(gen===connGen&&role==="host"){
+    const idx=order[i%order.length];
+    connStatus=i===0?"connecting":"searching";render();
+    const m=new MQTT(BROKERS[idx]);mqtt=m;m.onmsg=hostOnMsg;
+    let closedResolve;const closed=new Promise(r=>closedResolve=r);
+    m.onclose=()=>closedResolve();
+    try{
+      await m.connect();
+      if(gen!==connGen){m.close();return}
+      store.set("nf_broker",idx);
+      m.subscribe(baseTopic()+"/host");
+      connStatus="online";publishAll();render();keepAwake();
+      await closed;
+    }catch(e){}
+    if(gen!==connGen)return;
+    connStatus="connecting";render();
+    i++;await sleep(1500);
+  }
+}
+function guestOnMsg(topic,payload){
+  let m;try{m=JSON.parse(payload)}catch(e){return}
+  if(!m)return;
+  if(m.t==="state"&&m.s){pub=m.s;lastStateAt=now();render()}
+  else if(m.t==="priv"){priv=m.s;render()}
+  else if(m.t==="error"){
+    joinError=m.msg||"Não deu pra entrar nessa mesa.";
+    connGen++;if(mqtt)mqtt.close();
+    role=null;pub=null;priv=null;store.del("nf_session");render();
+  }
+}
+async function guestLoop(gen){
+  const order=brokerOrder();let i=0;
+  while(gen===connGen&&role==="guest"){
+    const idx=order[i%order.length];
+    connStatus="searching";searchAttempt=i+1;render();
+    const m=new MQTT(BROKERS[idx]);mqtt=m;m.onmsg=guestOnMsg;
+    let closedResolve;const closed=new Promise(r=>closedResolve=r);
+    let isClosed=false;m.onclose=()=>{isClosed=true;closedResolve()};
+    try{
+      await m.connect();
+      if(gen!==connGen){m.close();return}
+      m.subscribe(baseTopic()+"/all");
+      m.subscribe(baseTopic()+"/p/"+myId);
+      const before=lastStateAt;
+      m.publish(baseTopic()+"/host",JSON.stringify({t:"join",pid:myId,name:myName}));
+      const t0=now();
+      while(gen===connGen&&!isClosed&&lastStateAt===before&&now()-t0<5000)await sleep(250);
+      if(gen!==connGen){m.close();return}
+      if(lastStateAt!==before){
+        store.set("nf_broker",idx);
+        connStatus="online";render();
+        while(gen===connGen&&!isClosed){
+          await Promise.race([closed,sleep(2000)]);
+          if(now()-lastStateAt>26000)break; // anfitrião sumiu: procura de novo
+        }
+      }
+    }catch(e){}
+    if(gen!==connGen)return;
+    try{m.close()}catch(e){}
+    connStatus="searching";render();
+    i++;await sleep(1200);
+  }
+}
+setInterval(()=>{
+  if(role==="guest"&&mqtt&&mqtt.connected)
+    mqtt.publish(baseTopic()+"/host",JSON.stringify({t:"hb",pid:myId}));
+},4000);
+function startHost(code,name,pid,existing){
+  role="host";roomCode=code;myName=name;myId=pid;
+  H=existing||newHostState(code,pid,name);
+  H.players.forEach(p=>{if(p.id===pid){p.online=true;p.lastSeen=now()}});
+  pub=projectPublic();priv=projectPrivate(pid);
+  store.set("nf_session",{role:"host",code,name,pid});
+  persistHost();connStatus="connecting";render();
+  hostLoop(++connGen);
+}
+function startGuest(code,name,pid){
+  role="guest";roomCode=code;myName=name;myId=pid;
+  pub=null;priv=null;lastStateAt=0;
+  store.set("nf_session",{role:"guest",code,name,pid});
+  connStatus="searching";render();
+  guestLoop(++connGen);
+}
+function leaveSession(){
+  connGen++;if(mqtt)mqtt.close();mqtt=null;
+  role=null;H=null;pub=null;priv=null;connStatus="offline";
+  confirmLeave=false;showScores=false;
+  store.del("nf_session");lastSig="";render();
+}
+function act(a,d){
+  if(role==="host")handleAction(myId,a,d);
+  else if(role==="guest"){
+    if(mqtt&&mqtt.connected)
+      mqtt.publish(baseTopic()+"/host",JSON.stringify({t:"act",pid:myId,a,d:d||{}}));
+    else toast("Sem conexão agora — tentando voltar pra mesa…");
+  }
+}
+
+/* ================= interface ================= */
+let secretVisible=false,confirmNew=false;
+function connPill(){
+  if(connStatus==="online")return '<span class="pill"><span class="dot on"></span>conectado</span>';
+  if(connStatus==="searching"||connStatus==="connecting")
+    return '<span class="pill"><span class="dot" style="background:var(--amber)"></span>procurando a mesa…</span>';
+  return '<span class="pill"><span class="dot" style="background:var(--coral)"></span>sem conexão</span>';
+}
+function topbar(){
+  if(!role)return "";
+  return '<div class="topbar"><div class="brand">Noite em Família<small>sala '+esc(roomCode)+
+    (pub?" · Noite "+pub.night:"")+'</small></div><div class="spacer"></div>'+connPill()+
+    '<button class="pill" data-act="scores" aria-label="Placar">Placar</button></div>';
+}
+function avatar(name){return '<span class="avatar" style="background:'+avatarColor(name)+'">'+
+  esc(String(name).trim().charAt(0).toUpperCase()||"?")+"</span>"}
+function playerRow(p,opts){
+  opts=opts||{};
+  return '<div class="player">'+avatar(p.name)+'<span class="nm">'+esc(p.name)+
+    (p.id===myId?' <span class="muted small">(você)</span>':"")+"</span>"+
+    (p.isHost?'<span class="tag host">anfitrião</span>':"")+
+    (p.bot?'<span class="tag">teste</span>':"")+
+    (!p.online?'<span class="tag off">caiu</span>':"")+
+    (opts.score?'<span class="score">'+p.score+"</span>":"")+
+    (opts.remove?'<button class="pill" data-act="removePlayer" data-id="'+esc(p.id)+'" aria-label="Remover '+esc(p.name)+'">✕</button>':"")+
+    "</div>";
+}
+function waitingList(doneIds,label){
+  const r=pub.round;if(!r)return "";
+  const done=new Set(doneIds||[]);
+  return '<p class="hint mt">'+esc(label||"Esperando:")+'</p><div class="waitlist">'+
+    r.participants.map(id=>'<span class="'+(done.has(id)?"done":"")+'">'+
+      (done.has(id)?"✓ ":"")+esc(nameOf(id))+"</span>").join("")+"</div>";
+}
+function homeHTML(){
+  return '<div class="hero"><h1>Noite em <span class="hl">Família</span></h1>'+
+  '<p>Vários jogos de festa em um só lugar, cada um no seu celular. Um cria a mesa, '+
+  'os outros entram com o código. Sem conta, sem instalar nada.</p></div>'+
+  (joinError?'<div class="banner"><h2>Ops!</h2><p>'+esc(joinError)+"</p></div>":"")+
+  '<div class="card"><label class="f" for="f-name">Seu nome (como a família te chama)</label>'+
+  '<input class="field" id="f-name" data-draft="name" maxlength="16" autocomplete="off" placeholder="Ex.: Mauricio" value="'+esc(drafts.name)+'"></div>'+
+  '<div class="card"><h2>Criar a mesa</h2><p>Você comanda os jogos e o placar fica salvo no seu aparelho pelas 4 noites. '+
+  'Mantém esta tela aberta durante a brincadeira.</p>'+
+  '<button class="btn" data-act="createRoom">Criar a mesa</button></div>'+
+  '<div class="card"><h2>Entrar numa mesa</h2><p>Digita o código de 6 caracteres que o anfitrião te passar.</p>'+
+  '<label class="f" for="f-code">Código da sala</label>'+
+  '<input class="field code" id="f-code" data-draft="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC123" value="'+esc(drafts.code)+'">'+
+  '<div class="mt"><button class="btn coral" data-act="joinRoom">Entrar na sala</button></div></div>'+
+  '<div class="card"><h2>Como funciona</h2><div class="steps">'+
+  '<div><b>1</b><span>O anfitrião cria a mesa e passa o código pra família.</span></div>'+
+  '<div><b>2</b><span>Cada um entra pelo próprio celular, só com o nome.</span></div>'+
+  '<div><b>3</b><span>Cartas secretas chegam só no celular certo. O placar vale a viagem inteira.</span></div>'+
+  "</div></div>";
+}
+function searchingHTML(){
+  return '<div class="card center" style="margin-top:8vh"><div class="spinner"></div>'+
+  '<h2>Procurando a mesa '+esc(roomCode)+'…</h2>'+
+  '<p>Conferindo se o anfitrião já criou a sala. Tentativa '+searchAttempt+'.</p>'+
+  '<p class="hint">Se demorar, confere o código e se o celular do anfitrião está com o jogo aberto e com internet.</p>'+
+  '<div class="mt"><button class="btn ghost" data-act="leave">Voltar e corrigir</button></div></div>';
+}
+function lobbyHTML(){
+  const isHost=role==="host";
+  const onlineCount=pub.players.filter(p=>p.online||p.bot).length;
+  let h="";
+  if(pub.celebrate&&GAMES[pub.celebrate]){
+    h+='<div class="banner"><div class="kicker" style="color:#ffd9f0">Surpresa da Noite '+pub.night+'</div>'+
+      "<h2>Desbloqueou: "+esc(GAMES[pub.celebrate].nome)+"!</h2><p>"+esc(GAMES[pub.celebrate].desc)+"</p>"+
+      (isHost?'<div class="mt"><button class="btn small" data-act="dismissCelebrate">Bora!</button></div>':"")+"</div>";
+  }
+  h+='<div class="card center"><div class="kicker">Código da sala</div>'+
+    '<div class="bigcode">'+esc(pub.code)+"</div>"+
+    '<p class="hint">'+(isHost?"Passa esse código pra família entrar pelo celular de cada um.":
+      "Você está dentro! O anfitrião escolhe o jogo.")+"</p></div>";
+  h+='<div class="card"><h2>Quem está na mesa ('+pub.players.length+")</h2>"+
+    '<div class="players">'+pub.players.map(p=>playerRow(p,{score:true,remove:isHost&&!p.isHost})).join("")+"</div>";
+  if(isHost){
+    h+='<div class="row mt"><button class="btn ghost small" data-act="addBot">+ Jogador de teste</button></div>'+
+      '<p class="hint mt">Jogador de teste é um robô pra você experimentar sozinho ou completar a mesa se um celular morrer.</p>';
+  }
+  h+="</div>";
+  h+='<div class="card"><h2>Noite '+pub.night+" de 4</h2>";
+  if(isHost){
+    h+='<div class="nights">'+[1,2,3,4].map(n=>'<button data-act="setNight" data-n="'+n+'" class="'+
+      (pub.night===n?"sel":"")+'">Noite '+n+"</button>").join("")+"</div>"+
+      '<p class="hint mt">Avança a noite quando virar o dia. Tem surpresa escondida nas noites 2 e 3…</p>';
+  }else{
+    h+='<p>Estamos na Noite '+pub.night+". O anfitrião avança quando virar o dia.</p>";
+  }
+  h+="</div>";
+  h+='<h2 class="display" style="margin:4px 0 12px">Escolhe o jogo</h2><div class="games">';
+  for(const g in GAMES){
+    const meta=GAMES[g],locked=pub.night<meta.unlock;
+    const canStart=isHost&&!locked&&onlineCount>=3;
+    h+='<button class="game'+(locked?" locked":"")+'" '+(canStart?'data-act="startGame" data-game="'+g+'"':"disabled")+">"+
+      '<span class="ic" style="background:'+meta.cor+'">'+meta.icon+"</span>"+
+      "<h3>"+(locked?"???":esc(meta.nome))+"</h3>"+
+      "<p>"+(locked?"Um jogo surpresa mora aqui.":esc(meta.desc))+"</p>"+
+      (locked?'<span class="lock">Desbloqueia na Noite '+meta.unlock+"</span>":"")+
+      "</button>";
+  }
+  h+="</div>";
+  if(isHost&&onlineCount<3)
+    h+='<p class="hint mt center">Precisa de pelo menos 3 jogadores pra começar (o ideal são 5). '+
+       'Chama a família ou adiciona jogadores de teste.</p>';
+  if(!isHost)h+='<p class="hint mt center">Esperando o anfitrião escolher o jogo…</p>';
+  if(isHost){
+    h+='<div class="hostbar"><span class="lbl">Comandos do anfitrião</span>'+
+      (confirmReset
+        ?'<div class="row"><button class="btn coral small" data-act="resetScores">Zerar placar mesmo</button>'+
+         '<button class="btn ghost small" data-act="cancelConfirm">Cancelar</button></div>'
+        :'<button class="btn ghost small" data-act="askReset">Zerar placar</button>')+
+      (confirmNew
+        ?'<div class="row"><button class="btn coral small" data-act="newVacation">Começar férias novas</button>'+
+         '<button class="btn ghost small" data-act="cancelConfirm">Cancelar</button></div>'+
+         '<p class="hint">Isso zera placar, noites e cartas usadas.</p>'
+        :'<button class="btn ghost small" data-act="askNew">Nova viagem (zera tudo)</button>')+
+      "</div>";
+  }
+  h+=leaveHTML();
+  return h;
+}
+function leaveHTML(){
+  if(confirmLeave)
+    return '<div class="hostbar"><span class="lbl">'+(role==="host"?"Encerrar a mesa pra todo mundo?":"Sair da mesa?")+'</span>'+
+      '<div class="row"><button class="btn coral small" data-act="leave">Sim, sair</button>'+
+      '<button class="btn ghost small" data-act="cancelLeave">Ficar</button></div></div>';
+  return '<div class="hostbar"><button class="btn ghost small" data-act="askLeave">'+
+    (role==="host"?"Encerrar a mesa":"Sair da mesa")+"</button></div>";
+}
+function timerHTML(){
+  const r=pub.round;
+  if(!r||!r.deadline)return "";
+  return '<div class="timer" data-timer="'+r.deadline+'">--:--</div>';
+}
+function hostBarHTML(){
+  if(role!=="host")return "";
+  const r=pub.round;
+  let h='<div class="hostbar"><span class="lbl">Comandos do anfitrião</span>';
+  if(r&&r.phase!=="result"){
+    const labels={vote:"Encerrar votação e revelar",choice:"Encerrar e revelar",write:"Fechar respostas",
+      guess:"Revelar autores",frase_vote:"Encerrar votação e revelar",card:"Pular pra conversa",
+      talk:"Começar a votação",defense:"Encerrar a defesa",mimica_ready:"Pular esta mímica",
+      mimica_play:"Encerrar a mímica",impostor_guess:null};
+    const lbl=labels[r.phase];
+    if(lbl)h+='<button class="btn ghost small" data-act="force">'+lbl+"</button>";
+  }
+  h+='<button class="btn ghost small" data-act="toLobby">Voltar pra mesa de jogos</button></div>';
+  return h;
+}
+function resultHTML(){
+  const r=pub.round;let h="";
+  h+='<div class="card center"><div class="kicker">'+esc(GAMES[r.game].nome)+"</div>"+
+     '<h2 style="font-size:1.6rem;margin-top:6px">'+esc(r.resultTitle||"Resultado")+"</h2>";
+  if(r.reveal&&r.reveal.word)
+    h+='<div class="secret" style="margin:14px 0 4px"><div class="word">'+esc(r.reveal.word)+"</div>"+
+       (r.reveal.cat?'<div class="cat">categoria: '+esc(r.reveal.cat)+"</div>":"")+"</div>";
+  if(r.game==="tribunal"&&r.reveal)
+    h+='<div class="verdict '+(r.reveal.guilty?"guilty":"innocent")+'">'+
+       (r.reveal.guilty?"CULPADO":"INOCENTE")+"</div>"+
+       (r.reveal.pena?'<p><strong>Pena:</strong> '+esc(r.reveal.pena)+"</p>":"");
+  (r.lines||[]).forEach(l=>{h+='<p class="muted">'+esc(l)+"</p>"});
+  h+="</div>";
+  if(r.game==="provavel"&&r.reveal&&r.reveal.counts){
+    const counts=r.reveal.counts;
+    const max=Math.max(1,...Object.values(counts));
+    h+='<div class="card"><h2>Votação</h2>'+
+      r.participants.slice().sort((a,b)=>(counts[b]||0)-(counts[a]||0)).map(id=>
+        '<div class="bar-row"><div class="lbl"><span>'+esc(nameOf(id))+"</span><span>"+
+        (counts[id]||0)+'</span></div><div class="bar"><i style="width:'+
+        Math.round((counts[id]||0)/max*100)+'%"></i></div></div>').join("")+"</div>";
+  }
+  if(r.game==="eununca"&&r.choices){
+    const ja=r.participants.filter(id=>r.choices[id]==="ja");
+    const nunca=r.participants.filter(id=>r.choices[id]==="nunca");
+    h+='<div class="card"><h2>Quem já fez</h2><p>'+
+      (ja.length?ja.map(id=>esc(nameOf(id))).join(", "):"Ninguém assumiu…")+
+      '</p><h2>Nunca fez</h2><p>'+(nunca.length?nunca.map(id=>esc(nameOf(id))).join(", "):"—")+"</p></div>";
+  }
+  if((r.game==="escreveu"||r.game==="frase")&&r.answers){
+    h+='<div class="answers">'+r.answers.map(a=>
+      '<div class="answer"><div class="txt">'+esc(a.text)+"</div>"+
+      '<div class="author">— '+esc(nameOf(a.author))+"</div>"+
+      (r.game==="frase"&&a.votes!=null?'<div class="meta">'+a.votes+" voto(s)</div>":"")+
+      "</div>").join("")+"</div>";
+  }
+  const gains=r.gains||{};
+  const gainIds=Object.keys(gains).filter(id=>gains[id]>0).sort((a,b)=>gains[b]-gains[a]);
+  if(gainIds.length){
+    h+='<div class="card"><h2>Pontos da rodada</h2><div class="gains">'+
+      gainIds.map(id=>'<div class="gain"><span>'+esc(nameOf(id))+'</span><span class="pts">+'+
+        gains[id]+"</span></div>").join("")+"</div></div>";
+  }
+  h+='<div class="card"><h2>Placar das férias</h2><div class="players">'+
+    pub.players.slice().sort((a,b)=>b.score-a.score).map(p=>playerRow(p,{score:true})).join("")+"</div></div>";
+  if(role==="host"){
+    h+='<div class="stack"><button class="btn" data-act="nextRound">Próxima rodada de '+
+      esc(GAMES[r.game].nome)+'</button><button class="btn ghost" data-act="toLobby">Trocar de jogo</button></div>';
+  }else{
+    h+='<p class="hint center">Esperando o anfitrião chamar a próxima…</p>';
+  }
+  return h;
+}
+function gameHTML(){
+  const r=pub.round,meta=GAMES[r.game];
+  const inRound=r.participants.includes(myId);
+  const my=(priv&&priv.my)||{};
+  let h='<div class="kicker" style="margin-bottom:8px">'+esc(meta.nome)+" · Noite "+pub.night+"</div>";
+  if(r.phase==="result")return h+resultHTML();
+  if(!inRound)h+='<div class="banner"><h2>Você entrou no meio da rodada</h2>'+
+    "<p>Assiste essa e entra jogando na próxima.</p></div>";
+
+  if(r.game==="mimica"){
+    const perfName=nameOf(r.performer);
+    if(r.phase==="mimica_ready"){
+      if(myId===r.performer){
+        h+='<div class="card"><h2>Sua vez de mimicar!</h2><p>Só você vê a palavra. '+
+          'Quando estiver pronto, dispara o cronômetro e manda ver — sem falar, sem apontar pra objetos da sala.</p></div>'+
+          secretHTML()+
+          '<button class="btn" data-act="mimicaStart">Começar (75 segundos)</button>';
+      }else{
+        h+='<div class="card center"><h2>'+esc(perfName)+" vai mimicar</h2>"+
+          "<p>Prepara o palpite! A palavra só está no celular de "+esc(perfName)+".</p></div>";
+      }
+    }else if(r.phase==="mimica_play"){
+      h+=timerHTML();
+      if(myId===r.performer||role==="host"){
+        if(myId===r.performer)h+=secretHTML();
+        h+='<div class="card"><h2>Quem acertou?</h2><div class="choices">'+
+          r.participants.filter(id=>id!==r.performer).map(id=>
+            '<button class="choice" data-act="mimicaGuessed" data-id="'+esc(id)+'">'+
+            avatar(nameOf(id))+esc(nameOf(id))+"</button>").join("")+"</div>"+
+          '<div class="mt"><button class="btn ghost" data-act="mimicaSkip">Ninguém acertou / pular</button></div></div>';
+      }else{
+        h+='<div class="card center"><h2>'+esc(perfName)+" está mimando!</h2>"+
+          "<p>Grita o palpite! Quem acertar ganha 2 pontos junto com "+esc(perfName)+".</p></div>";
+      }
+    }
+  }
+  else if(r.game==="provavel"){
+    h+='<div class="card"><div class="prompt">Quem é mais provável de '+esc(r.prompt)+'?</div>'+
+      '<p class="hint">Vota em quem a mesa vai apontar. Pode votar em você mesmo, sem vergonha.</p></div>';
+    if(inRound){
+      h+='<div class="choices">'+r.participants.map(id=>
+        '<button class="choice'+(my.voteTarget===id?" sel":"")+'" data-act="vote" data-id="'+esc(id)+'">'+
+        avatar(nameOf(id))+esc(nameOf(id))+(my.voteTarget===id?" ✓":"")+"</button>").join("")+"</div>";
+    }
+    h+=waitingList(r.votedIds,"Já votou:");
+  }
+  else if(r.game==="eununca"){
+    h+='<div class="card"><div class="prompt">Eu nunca '+esc(r.prompt)+'.</div>'+
+      '<p class="hint">Responde no seu celular. Quem já fez aparece no final — passar fica em silêncio.</p></div>';
+    if(inRound){
+      h+='<div class="stack">'+
+        '<button class="btn coral" data-act="euNunca" data-choice="ja">Já fiz 😏</button>'+
+        '<button class="btn mint" data-act="euNunca" data-choice="nunca">Nunca fiz</button>'+
+        '<button class="btn ghost" data-act="euNunca" data-choice="passar">Passar (sem explicar)</button></div>';
+      if(my.choice)h+='<p class="hint center mt">Resposta registrada ✓ — dá pra trocar até todo mundo responder.</p>';
+    }
+    h+=waitingList(r.choiceIds,"Já respondeu:");
+  }
+  else if(r.game==="escreveu"||r.game==="frase"){
+    if(r.phase==="write"){
+      h+='<div class="card"><div class="prompt">'+esc(r.prompt)+"</div>"+
+        '<p class="hint">'+(r.game==="escreveu"
+          ?"Escreve sem medo: a resposta aparece anônima, na mesma fonte pra todo mundo."
+          :"Completa do seu jeito. As frases aparecem anônimas pra votação.")+"</p></div>";
+      if(inRound&&!my.answered){
+        h+='<label class="f" for="f-answer">Sua resposta (ninguém vê quem escreveu)</label>'+
+          '<textarea class="field" id="f-answer" data-draft="answer" maxlength="180" placeholder="Escreve aqui…">'+
+          esc(drafts.answer)+"</textarea>"+
+          '<div class="stack mt"><button class="btn" data-act="submitAnswer">Enviar anonimamente</button>'+
+          '<button class="btn ghost" data-act="passAnswer">Passar esta</button></div>';
+      }else if(inRound){
+        h+='<div class="card center"><h2>Resposta enviada ✓</h2><p>Agora é esperar o resto da mesa…</p></div>';
+      }
+      h+=waitingList(r.answeredIds,"Já escreveu:");
+    }
+    else if(r.game==="escreveu"&&r.phase==="guess"){
+      h+='<div class="card"><div class="prompt">'+esc(r.prompt)+"</div>"+
+        '<p class="hint">Quem escreveu cada resposta? Toca num nome embaixo de cada uma. '+
+        "Cada acerto vale 1 ponto.</p></div>";
+      if(inRound&&!my.guessed){
+        h+='<div class="answers">'+(r.answers||[]).map(a=>
+          '<div class="answer"><div class="txt">'+esc(a.text)+'</div><div class="chips">'+
+          r.participants.filter(id=>id!==myId).map(id=>
+            '<button data-act="guessChip" data-aid="'+esc(a.aid)+'" data-id="'+esc(id)+'" class="'+
+            (guessSel[a.aid]===id?"sel":"")+'">'+esc(nameOf(id))+"</button>").join("")+
+          "</div></div>").join("")+"</div>"+
+          '<div class="mt"><button class="btn" data-act="submitGuesses">Enviar meus palpites</button></div>';
+      }else if(inRound){
+        h+='<div class="card center"><h2>Palpites enviados ✓</h2><p>Segura a ansiedade…</p></div>';
+      }
+      h+=waitingList(r.guessedIds,"Já palpitou:");
+    }
+    else if(r.game==="frase"&&r.phase==="frase_vote"){
+      h+='<div class="card"><div class="prompt">'+esc(r.prompt)+"</div>"+
+        '<p class="hint">Vota na completada mais engraçada. Na sua não vale!</p>'+
+        (priv&&priv.notice?'<p style="color:var(--coral);font-weight:700">'+esc(priv.notice)+"</p>":"")+"</div>";
+      if(inRound){
+        h+='<div class="answers">'+(r.answers||[]).map(a=>
+          '<button class="answer" style="text-align:left;width:100%;color:var(--ink);border:2px solid '+
+          (my.voteTarget===a.aid?"var(--amber)":"var(--line)")+'" data-act="vote" data-id="'+esc(a.aid)+'">'+
+          '<span class="txt">'+esc(a.text)+"</span>"+
+          (my.voteTarget===a.aid?'<div class="author">seu voto ✓</div>':"")+"</button>").join("")+"</div>";
+      }
+      h+=waitingList(r.votedIds,"Já votou:");
+    }
+  }
+  else if(r.game==="impostor"){
+    if(r.phase==="card"){
+      h+='<div class="card"><h2>Sua carta secreta</h2><p>Olha só você. Quatro pessoas receberam a mesma palavra — '+
+        "uma recebeu só IMPOSTOR.</p></div>";
+      if(inRound){
+        h+=secretHTML();
+        if(!my.confirmed)
+          h+='<button class="btn" data-act="confirmCard">Já vi minha carta</button>';
+        else h+='<p class="hint center">Carta vista ✓ — esperando o resto da mesa.</p>';
+      }
+      h+=waitingList(r.confirmedIds,"Já viu a carta:");
+    }else if(r.phase==="talk"){
+      h+=timerHTML();
+      h+='<div class="card"><h2>Hora das pistas</h2><p>Na ordem abaixo, cada um fala <strong>uma pista</strong> '+
+        "sobre a palavra — sem entregar demais. O impostor vai tentar pescar. Depois, votação.</p>"+
+        '<div class="players">'+(r.speakingOrder||[]).map((id,i)=>
+          '<div class="player">'+avatar(nameOf(id))+'<span class="nm">'+(i+1)+". "+esc(nameOf(id))+"</span></div>").join("")+
+        "</div></div>";
+      if(inRound)h+=secretHTML(true);
+    }else if(r.phase==="vote"){
+      h+='<div class="card"><h2>Quem é o impostor?</h2><p>Vota em quem blefou. Se ele for o mais votado, '+
+        "ainda pode tentar adivinhar a palavra pra escapar.</p></div>";
+      if(inRound){
+        h+='<div class="choices">'+r.participants.filter(id=>id!==myId).map(id=>
+          '<button class="choice'+(my.voteTarget===id?" sel":"")+'" data-act="vote" data-id="'+esc(id)+'">'+
+          avatar(nameOf(id))+esc(nameOf(id))+(my.voteTarget===id?" ✓":"")+"</button>").join("")+"</div>";
+      }
+      h+=waitingList(r.votedIds,"Já votou:");
+    }else if(r.phase==="impostor_guess"){
+      const impName=nameOf(r.reveal?r.reveal.impostor:null);
+      h+='<div class="card center"><div class="kicker">A mesa pegou o impostor</div>'+
+        '<h2 style="font-size:1.7rem;margin-top:6px">Era '+esc(impName)+"!</h2>"+
+        "<p>Última chance: "+esc(impName)+", fala em voz alta qual era a palavra. "+
+        "Se acertar, escapa com os pontos.</p></div>";
+      if(role==="host"){
+        h+='<div class="stack"><button class="btn coral" data-act="impostorGuess" data-correct="1">Ele adivinhou a palavra</button>'+
+          '<button class="btn mint" data-act="impostorGuess" data-correct="0">Errou — pego de vez</button></div>';
+      }else{
+        h+='<p class="hint center">O anfitrião registra se '+esc(impName)+" acertou.</p>";
+      }
+    }
+  }
+  else if(r.game==="tribunal"){
+    const defName=nameOf(r.defendant);
+    if(r.phase==="defense"){
+      h+='<div class="card center"><div class="kicker">Tribunal da Família</div>'+
+        '<div class="prompt">'+esc(defName)+", você é acusado(a) de "+esc(r.prompt)+"!</div>"+
+        "<p>Um minuto pra se defender. A mesa julga sem piedade.</p></div>"+timerHTML();
+      if(myId===r.defendant||role==="host")
+        h+='<button class="btn" data-act="endDefense">Terminei minha defesa</button>';
+    }else if(r.phase==="vote"){
+      h+='<div class="card center"><div class="kicker">Veredito</div>'+
+        '<div class="prompt">'+esc(defName)+" é acusado(a) de "+esc(r.prompt)+".</div>"+
+        "<p>Defesa ouvida. Como vota a mesa?</p></div>";
+      if(inRound&&myId!==r.defendant){
+        h+='<div class="stack">'+
+          '<button class="btn coral" data-act="vote" data-id="culpado">CULPADO</button>'+
+          '<button class="btn mint" data-act="vote" data-id="inocente">INOCENTE</button></div>';
+        if(my.voteTarget)h+='<p class="hint center mt">Voto registrado ✓</p>';
+      }else if(myId===r.defendant){
+        h+='<p class="hint center">Réu não vota. Reza aí, '+esc(defName)+"…</p>";
+      }
+      h+=waitingList(r.votedIds,"Já votou:");
+    }
+  }
+  h+=hostBarHTML();
+  return h;
+}
+function secretHTML(collapsed){
+  const s=priv&&priv.secret;
+  if(!s)return "";
+  const show=collapsed?secretVisible:true;
+  if(!show)
+    return '<button class="btn ghost mb" data-act="toggleSecret">Ver minha carta de novo</button>';
+  let inner;
+  if(s.impostor)inner='<div class="word">VOCÊ É O IMPOSTOR</div><div class="cat">Você não sabe a palavra. '+
+    "Escuta as pistas, blefa com confiança e tenta adivinhar.</div>";
+  else inner='<div class="word">'+esc(s.word)+"</div>"+
+    (s.cat?'<div class="cat">categoria: '+esc(s.cat)+"</div>":"");
+  return '<div class="secret'+(s.impostor?" impostor":"")+'">'+inner+
+    (collapsed?'<div class="mt"><button class="btn ghost small" data-act="toggleSecret">Esconder</button></div>':"")+
+    "</div>";
+}
+function scoresOverlay(){
+  if(!showScores||!pub)return "";
+  return '<div class="overlay" data-act="closeScores"><div class="sheet" data-stop="1">'+
+    "<h2>Placar das férias</h2>"+
+    '<div class="players">'+pub.players.slice().sort((a,b)=>b.score-a.score)
+      .map(p=>playerRow(p,{score:true})).join("")+"</div>"+
+    '<p class="hint mt">Noite '+pub.night+" de 4 · sala "+esc(pub.code)+"</p>"+
+    '<div class="mt"><button class="btn ghost" data-act="closeScores">Fechar</button></div></div></div>';
+}
+function render(){
+  let html;
+  if(!role)html=homeHTML();
+  else if(!pub)html=topbar()+searchingHTML();
+  else if(pub.phase==="lobby")html=topbar()+lobbyHTML();
+  else html=topbar()+gameHTML();
+  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible]);
+  if(sig===lastSig)return;
+  lastSig=sig;
+  const active=document.activeElement;
+  const draftKey=active&&active.dataset?active.dataset.draft:null;
+  const selStart=draftKey?active.selectionStart:null;
+  $("#app").innerHTML=html;
+  $("#overlay-slot").innerHTML=scoresOverlay();
+  if(draftKey){
+    const el=document.querySelector('[data-draft="'+draftKey+'"]');
+    if(el){el.focus();try{el.setSelectionRange(selStart,selStart)}catch(e){}}
+  }
+  const phaseKey=pub&&pub.round?pub.round.rid+":"+pub.round.phase:(pub?pub.phase:"home");
+  if(phaseKey!==lastPhaseKey){
+    const first=lastPhaseKey==="";
+    lastPhaseKey=phaseKey;
+    if(pub&&pub.round&&pub.round.phase==="write")drafts.answer="";
+    if(pub&&pub.round&&guessRid!==pub.round.rid){guessSel={};guessRid=pub.round.rid}
+    secretVisible=false;
+    if(!first){
+      try{navigator.vibrate&&navigator.vibrate(50)}catch(e){}
+      if(pub&&pub.round&&pub.round.phase==="result"&&pub.round.gains&&pub.round.gains[myId]>0)confetti();
+    }
+  }
+}
+setInterval(()=>{
+  document.querySelectorAll("[data-timer]").forEach(el=>{
+    const left=Math.max(0,Math.round((+el.dataset.timer-now())/1000));
+    const mm=Math.floor(left/60),ss=String(left%60).padStart(2,"0");
+    el.textContent=mm+":"+ss;
+    el.classList.toggle("low",left<=10);
+  });
+},250);
+
+/* ================= eventos ================= */
+document.addEventListener("input",e=>{
+  const k=e.target.dataset&&e.target.dataset.draft;
+  if(!k)return;
+  drafts[k]=k==="code"?e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6):e.target.value;
+  if(k==="code")e.target.value=drafts[k];
+});
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Enter")return;
+  if(e.target.id==="f-code")doJoin();
+  else if(e.target.id==="f-name"&&!role){/* espera escolher criar/entrar */}
+});
+function validName(){
+  const nm=drafts.name.trim().slice(0,16);
+  if(!nm){toast("Coloca seu nome primeiro 🙂");const el=$("#f-name");if(el)el.focus();return null}
+  return nm;
+}
+function doJoin(){
+  const nm=validName();if(!nm)return;
+  const code=drafts.code.trim().toUpperCase();
+  if(code.length!==6){toast("O código tem 6 caracteres — confere aí.");const el=$("#f-code");if(el)el.focus();return}
+  joinError="";startGuest(code,nm,uid());
+}
+document.addEventListener("click",e=>{
+  const el=e.target.closest("[data-act]");
+  if(!el)return;
+  if(e.target.closest("[data-stop]")&&el.dataset.act==="closeScores"&&e.target!==el)return;
+  const a=el.dataset.act;
+  switch(a){
+    case "createRoom":{const nm=validName();if(!nm)return;joinError="";
+      startHost(rand(6),nm,uid(),null);break}
+    case "joinRoom":doJoin();break;
+    case "leave":leaveSession();break;
+    case "askLeave":confirmLeave=true;lastSig="";render();break;
+    case "cancelLeave":confirmLeave=false;lastSig="";render();break;
+    case "scores":showScores=true;lastSig="";render();break;
+    case "closeScores":showScores=false;lastSig="";render();break;
+    case "askReset":confirmReset=true;lastSig="";render();break;
+    case "askNew":confirmNew=true;lastSig="";render();break;
+    case "cancelConfirm":confirmReset=false;confirmNew=false;lastSig="";render();break;
+    case "resetScores":confirmReset=false;act("resetScores");break;
+    case "newVacation":confirmNew=false;act("newVacation");toast("Férias novas, placar zerado!");break;
+    case "setNight":act("setNight",{n:+el.dataset.n});break;
+    case "startGame":act("startGame",{game:el.dataset.game});break;
+    case "addBot":act("addBot");break;
+    case "removePlayer":act("removePlayer",{id:el.dataset.id});break;
+    case "dismissCelebrate":act("dismissCelebrate");break;
+    case "toLobby":act("toLobby");break;
+    case "nextRound":act("nextRound");break;
+    case "force":act("force");break;
+    case "mimicaStart":act("mimicaStart");break;
+    case "mimicaSkip":act("mimicaSkip");break;
+    case "mimicaGuessed":act("mimicaGuessed",{guesserId:el.dataset.id});break;
+    case "vote":act("vote",{target:el.dataset.id});break;
+    case "euNunca":act("euNunca",{choice:el.dataset.choice});break;
+    case "submitAnswer":{
+      const txt=drafts.answer.trim();
+      if(!txt){toast("Escreve alguma coisa — ou toca em passar.");break}
+      act("answer",{text:txt});drafts.answer="";break}
+    case "passAnswer":act("answer",{text:""});drafts.answer="";break;
+    case "guessChip":
+      guessSel[el.dataset.aid]=el.dataset.id;
+      el.parentElement.querySelectorAll("button").forEach(b=>b.classList.toggle("sel",b===el));
+      break;
+    case "submitGuesses":{
+      const r=pub&&pub.round;
+      if(r&&r.answers&&r.answers.some(x=>!guessSel[x.aid])){
+        toast("Falta palpitar em alguma resposta.");break}
+      act("guess",{guesses:guessSel});break}
+    case "confirmCard":act("confirmCard");break;
+    case "endDefense":act("endDefense");break;
+    case "impostorGuess":act("impostorGuess",{correct:el.dataset.correct==="1"});break;
+    case "toggleSecret":secretVisible=!secretVisible;lastSig="";render();break;
+  }
+});
+
+/* ================= início / reconexão ================= */
+(function init(){
+  const s=store.get("nf_session");
+  if(s&&s.code&&s.pid){
+    drafts.name=s.name||"";
+    if(s.role==="host"){
+      const saved=store.get("nf_host_"+s.code);
+      if(saved&&saved.hostId===s.pid){startHost(s.code,s.name,s.pid,saved);return}
+    }else if(s.role==="guest"){
+      startGuest(s.code,s.name,s.pid);return;
+    }
+    store.del("nf_session");
+  }
+  render();
+})();
+</script>
+</body>
+</html>
