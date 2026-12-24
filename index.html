@@ -303,7 +303,13 @@
   body.judge .judge-main:has(.lobby-games)>.hostbar{grid-column:1/-1}
   body.judge .lobby-code svg{width:min(210px,26vh);height:auto}
   body.judge .game h3{font-size:1rem;overflow-wrap:break-word}
-  body.judge .lobby-games{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
+  body.judge .lobby-games{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);overflow:hidden}
+  body.judge .lobby-games .game{padding:8px;min-height:0;overflow:hidden}
+  body.judge .lobby-games .game .ic{width:28px;height:28px}
+  body.judge .judge-main:has(.lobby-games)>.hostbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+    margin-top:0;padding-top:8px}
+  body.judge .judge-main:has(.lobby-games)>.hostbar .row{display:contents}
+  body.judge .judge-main:has(.lobby-games)>.hostbar .btn{width:auto;flex:1 1 auto}
   body.judge .judge-char{position:relative;width:min(360px,52vh);aspect-ratio:1;cursor:pointer;
     animation:judgeBob 3.2s ease-in-out infinite}
   body.judge .judge-char video{width:100%;height:100%;object-fit:contain;pointer-events:none;
