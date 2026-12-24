@@ -293,6 +293,11 @@
   body.judge .games{flex:1;min-height:0;grid-auto-rows:1fr}
   body.judge .card svg{max-height:19vh}
   body.judge .judge-main .hint{display:none}
+  body.judge .judge-main:has(.games){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
+    grid-template-rows:auto auto auto minmax(0,1fr) auto;align-content:stretch}
+  body.judge .judge-main:has(.games)>.card:has(.games){grid-column:2;grid-row:1/5}
+  body.judge .judge-main:has(.games)>.hostbar{grid-column:1/-1;grid-row:5}
+  body.judge .card svg{max-height:30vh}
   body.judge .judge-char{position:relative;width:min(360px,52vh);aspect-ratio:1;cursor:pointer;
     animation:judgeBob 3.2s ease-in-out infinite}
   body.judge .judge-char video{width:100%;height:100%;object-fit:contain;pointer-events:none;
