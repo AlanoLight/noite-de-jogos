@@ -293,11 +293,16 @@
   body.judge .games{flex:1;min-height:0;grid-auto-rows:1fr}
   body.judge .card svg{max-height:19vh}
   body.judge .judge-main .hint{display:none}
-  body.judge .judge-main:has(.games){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
-    grid-template-rows:auto auto auto minmax(0,1fr) auto;align-content:stretch}
-  body.judge .judge-main:has(.games)>.card:has(.games){grid-column:2;grid-row:1/5}
-  body.judge .judge-main:has(.games)>.hostbar{grid-column:1/-1;grid-row:5}
-  body.judge .card svg{max-height:30vh}
+  body.judge .judge-main:has(.lobby-games){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
+    grid-template-rows:auto auto auto minmax(0,1fr) auto auto;align-content:stretch}
+  body.judge .lobby-code{grid-column:1;grid-row:1}
+  body.judge .lobby-players{grid-column:1;grid-row:2}
+  body.judge .lobby-night{grid-column:1;grid-row:3}
+  body.judge .lobby-title{grid-column:2;grid-row:1;margin:0!important;align-self:end}
+  body.judge .lobby-games{grid-column:2;grid-row:2/5;min-height:0}
+  body.judge .judge-main:has(.lobby-games)>.hostbar{grid-column:1/-1}
+  body.judge .lobby-code svg{width:min(210px,26vh);height:auto}
+  body.judge .game h3{font-size:1rem;overflow-wrap:break-word}
   body.judge .judge-char{position:relative;width:min(360px,52vh);aspect-ratio:1;cursor:pointer;
     animation:judgeBob 3.2s ease-in-out infinite}
   body.judge .judge-char video{width:100%;height:100%;object-fit:contain;pointer-events:none;
@@ -1924,20 +1929,20 @@ function lobbyHTML(){
       "<h2>Desbloqueou: "+esc(GAMES[pub.celebrate].nome)+"!</h2><p>"+esc(GAMES[pub.celebrate].desc)+"</p>"+
       (isHost?'<div class="mt"><button class="btn small" data-act="dismissCelebrate">Bora!</button></div>':"")+"</div>";
   }
-  h+='<div class="card center"><div class="kicker">Código da sala</div>'+
+  h+='<div class="card center lobby-code"><div class="kicker">Código da sala</div>'+
     '<div class="bigcode">'+esc(pub.code)+"</div>"+
     (isHost?'<div style="display:flex;justify-content:center;margin:10px 0">'+qrSVG(inviteURL(),220)+"</div>"+
       '<p class="hint">Aponta a câmera do celular pro QR code — ou digita o código. '+
       'O mesmo QR serve pras 4 noites: quem voltar por ele retoma a própria cadeira e os pontos.</p>'
       :'<p class="hint">Você está dentro! O '+(pub.judge?"juiz":"anfitrião")+" escolhe o jogo.</p>")+"</div>";
-  h+='<div class="card"><h2>Quem está na mesa ('+pub.players.length+")</h2>"+
+  h+='<div class="card lobby-players"><h2>Quem está na mesa ('+pub.players.length+")</h2>"+
     '<div class="players">'+pub.players.map(p=>playerRow(p,{score:true,remove:isHost&&!p.isHost})).join("")+"</div>";
   if(isHost){
     h+='<div class="row mt"><button class="btn ghost small" data-act="addBot">+ Jogador de teste</button></div>'+
       '<p class="hint mt">Jogador de teste é um robô pra você experimentar sozinho ou completar a mesa se um celular morrer.</p>';
   }
   h+="</div>";
-  h+='<div class="card"><h2>Noite '+pub.night+" de 4</h2>";
+  h+='<div class="card lobby-night"><h2>Noite '+pub.night+" de 4</h2>";
   if(isHost){
     h+='<div class="nights">'+[1,2,3,4].map(n=>'<button data-act="setNight" data-n="'+n+'" class="'+
       (pub.night===n?"sel":"")+'">Noite '+n+"</button>").join("")+"</div>"+
@@ -1946,7 +1951,7 @@ function lobbyHTML(){
     h+='<p>Estamos na Noite '+pub.night+". O anfitrião avança quando virar o dia.</p>";
   }
   h+="</div>";
-  h+='<h2 class="display" style="margin:4px 0 12px">Escolhe o jogo</h2><div class="games">';
+  h+='<h2 class="display lobby-title" style="margin:4px 0 12px">Escolhe o jogo</h2><div class="games lobby-games">';
   for(const g in GAMES){
     const meta=GAMES[g],locked=pub.night<meta.unlock;
     const canStart=isHost&&!locked&&onlineCount>=3;
