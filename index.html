@@ -1978,7 +1978,7 @@ function gameHTML(){
   const my=(priv&&priv.my)||{};
   let h='<div class="kicker" style="margin-bottom:8px">'+esc(meta.nome)+" · Noite "+pub.night+"</div>";
   if(r.phase==="result")return h+resultHTML();
-  if(!inRound)h+='<div class="banner"><h2>Você entrou no meio da rodada</h2>'+
+  if(!inRound&&!isJudge())h+='<div class="banner"><h2>Você entrou no meio da rodada</h2>'+
     "<p>Assiste essa e entra jogando na próxima.</p></div>";
 
   if(r.game==="mimica"){
