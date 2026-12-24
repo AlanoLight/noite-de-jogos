@@ -442,6 +442,12 @@
   body.judge .judge-main:has(.forca-pattern) .timer{font-size:2rem;line-height:1.1}
   body.judge .judge-main:has(.forca-pattern) .card svg{width:110px!important}
   body.judge .forca-pattern{font-size:clamp(1.4rem,3.4vw,2.2rem)!important}
+
+  body.judge .forca-order{display:none}
+  body.judge .judge-main:has(.forca-pattern) .card{padding:8px 14px}
+  body.judge .judge-main:has(.forca-pattern) .card svg{width:76px!important}
+  body.judge .judge-main:has(.forca-pattern) .hint{margin:2px 0;font-size:.85rem}
+  body.judge .judge-main:has(.forca-pattern) .timer{font-size:1.6rem}
 </style>
 </head>
 <body>
@@ -2412,7 +2418,7 @@ function gameHTML(){
       }else if(inRound){
         h+='<div class="card center"><h2>Vez de '+esc(nameOf(f.turn))+'</h2><p>Debate com a mesa, mas a letra quem escolhe é '+esc(nameOf(f.turn))+'. Na sua vez, capricha.</p></div>';
       }
-      h+='<div class="card"><h2>Ordem da mesa</h2><div class="players">'+
+      h+='<div class="card forca-order"><h2>Ordem da mesa</h2><div class="players">'+
         (f.turnOrder||r.participants).map(id=>'<div class="player"><span class="nm">'+esc(nameOf(id))+(id===myId?" (você)":"")+'</span>'+(id===f.turn?'<span class="tag host">jogando</span>':"")+'</div>').join("")+'</div></div>';
     }
   }
