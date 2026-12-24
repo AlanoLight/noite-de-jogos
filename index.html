@@ -1101,7 +1101,8 @@ function projectPublic(){
       confirmedIds:Object.keys(r.confirmed||{}),choiceIds:Object.keys(r.choices||{}),
       gains:null,lines:null,resultTitle:null,reveal:null};
     if(["provavel","eununca","escreveu","frase","tribunal"].includes(r.game))pr.prompt=r.card.text;
-    if(r.game==="forca"&&r.forca)pr.forca={cat:r.card.cat,pattern:forcaPattern(r),
+    if(r.game==="forca"&&r.forca)pr.forca={cat:(r.forca.errors>=3||r.phase==="result")?r.card.cat:null,
+      catCards:r.forca.catCards,catsInPlay:r.forca.catsInPlay,pattern:forcaPattern(r),
       guessed:r.forca.guessed,wrong:r.forca.wrong,errors:r.forca.errors,maxErrors:r.forca.maxErrors,
       turn:r.phase==="play"?forcaTurn(r):null,turnOrder:r.forca.turnOrder,
       lastBy:r.forca.lastBy,lastLetter:r.forca.lastLetter,lastOk:r.forca.lastOk};
@@ -1128,7 +1129,7 @@ function projectPrivate(pid){
   if(r.game==="mimica"&&r.performer===pid&&(r.phase==="mimica_ready"||r.phase==="mimica_play"))
     out.secret={word:r.card.text,cat:r.card.cat};
   if(r.game==="forca"&&r.participants.includes(pid)&&r.phase==="card")
-    out.secret={cat:r.card.cat,forcaCard:true};
+    out.secret={cat:r.forca&&r.forca.catCards?r.forca.catCards[pid]:r.card.cat,forcaCard:true};
   if(r.game==="impostor"&&r.participants.includes(pid)&&["card","talk","vote"].includes(r.phase))
     out.secret=(r.impostor===pid)?{impostor:true}:{word:r.card.text,cat:r.card.cat};
   out.my={
@@ -1198,7 +1199,21 @@ function startGame(game){
   else if(game==="impostor"){r.phase="card";r.impostor=pick(parts);
     r.speakingOrder=shuffle(parts);
     r.hint=pick(IMPOSTOR_HINTS[r.card.cat]||IMPOSTOR_HINT_FALLBACK)}
-  else if(game==="forca"){r.phase="card";r.forca={guessed:[],wrong:[],turnOrder:shuffle(parts),turnIdx:0,errors:0,maxErrors:6,lastBy:null,lastLetter:null,lastOk:null}}
+  else if(game==="forca"){r.phase="card";
+    const allCats=[...new Set([...DECKS.forca.leve,...DECKS.forca.bobagem].map(c=>c[1]))];
+    const dealtCats=shuffle(allCats).slice(0,parts.length); // cartas de categoria sem repetir
+    const catCards={};parts.forEach((id,i)=>catCards[id]=dealtCats[i]);
+    const wordCatOpts=dealtCats.filter(c=>c!==H.lastForcaCat);
+    const wordCat=pick(wordCatOpts.length?wordCatOpts:dealtCats);H.lastForcaCat=wordCat;
+    if(!H.used.forca)H.used.forca=[];
+    let pool=[...DECKS.forca.leve,...DECKS.forca.bobagem].filter(c=>c[1]===wordCat);
+    let avail=pool.filter(c=>!H.used.forca.includes(c[0]));
+    if(!avail.length){H.used.forca=H.used.forca.filter(w=>!pool.some(c=>c[0]===w));avail=pool}
+    const chosen=pick(avail);H.used.forca.push(chosen[0]);
+    r.card={text:chosen[0],cat:chosen[1],heat:r.card.heat};
+    r.forca={guessed:[],wrong:[],turnOrder:shuffle(parts),turnIdx:0,errors:0,maxErrors:6,
+      lastBy:null,lastLetter:null,lastOk:null,catCards,catsInPlay:dealtCats};}
+
   else if(game==="tribunal"){r.phase="defense";
     r.defendant=parts[H.turns.tribunal%parts.length];H.turns.tribunal++;
     r.deadline=now()+60000}
@@ -1821,8 +1836,8 @@ function judgeSay(){
     case "mimica:mimica_ready":return nameOf(r.performer)+", sua palavra já está no seu celular. Respira e mima!";
     case "mimica:mimica_play":return "Valendo! Grita o palpite, mesa!";
     case "impostor:card":return "Cartas distribuídas! Olha só a sua, sem mostrar pra ninguém…";
-    case "forca:card":return "Cartas de categoria distribuídas! Confere a sua no celular…";
-    case "forca:play":return "Forca valendo! Categoria "+(r.forca?r.forca.cat:"")+". Vez de "+nameOf(r.forca?r.forca.turn:null)+" — uma letra ou chuta a palavra!";
+    case "forca:card":return "Cartas de categoria distribuídas, nenhuma repetida! Confere a sua no celular…";
+    case "forca:play":return "Forca valendo! A palavra é de uma das categorias da mesa"+(r.forca&&r.forca.cat?": "+r.forca.cat:" — qual delas, ninguém sabe")+". Vez de "+nameOf(r.forca?r.forca.turn:null)+"!";
     case "impostor:talk":return "Hora das pistas. Dica do juiz: "+(r.hint||"sem dica dessa vez")+".";
     case "impostor:vote":return "Quem blefou? Vota no celular, sem olhar pro lado.";
     case "impostor:impostor_guess":return "Pegaram o impostor! Última chance: qual era a palavra?";
@@ -2316,13 +2331,13 @@ function gameHTML(){
       if(inRound&&!my.confirmed){
         h+='<div class="card center"><div class="kicker">Sua carta de categoria</div>'+
           '<div class="secret" style="margin:14px 0"><div class="word">'+esc((priv&&priv.secret&&priv.secret.cat)||f.cat)+'</div>'+
-          '<div class="cat">a palavra da forca é dessa categoria — difícil, viu?</div></div>'+
-          '<p class="hint">Todo mundo recebeu a carta da categoria. A palavra ninguém vê: ela vive escondida nos tracinhos do telão.</p>'+
+          '<div class="cat">sua carta — nenhuma categoria se repete na mesa</div></div>'+
+          '<p class="hint">A palavra secreta é de <strong>uma</strong> das categorias distribuídas — pode ser a sua, pode não ser. Com 3 erros, o juiz revela qual é.</p>'+
           '<button class="btn" data-act="confirmCard">Recebi minha carta ✓</button></div>';
       }else if(inRound){
-        h+='<div class="card center"><h2>Carta recebida ✓</h2><p>Categoria: <strong>'+esc(f.cat)+'</strong>. Esperando o resto da mesa…</p></div>';
+        h+='<div class="card center"><h2>Carta recebida ✓</h2><p>Sua categoria: <strong>'+esc((priv&&priv.secret&&priv.secret.cat)||"")+'</strong>. Esperando o resto da mesa…</p></div>';
       }else{
-        h+='<div class="card center"><h2>Cartas de categoria na mesa</h2><p>Categoria da rodada: <strong>'+esc(f.cat)+'</strong></p></div>';
+        h+='<div class="card center"><h2>Cartas de categoria na mesa</h2><p>Uma categoria pra cada jogador, nenhuma repetida. A palavra é de uma delas…</p></div>';
       }
       h+=waitingList(r.confirmedIds,"Já pegou a carta:");
     }else{
@@ -2331,7 +2346,8 @@ function gameHTML(){
         "<path d='M15 112h70M30 112V10h40M70 10v15'/>";
       for(let i=0;i<f.errors&&i<parts.length;i++)svg+=parts[i];
       svg+="</svg>";
-      h+='<div class="card center"><div class="kicker">Categoria: '+esc(f.cat)+' · erros '+f.errors+"/"+f.maxErrors+'</div>'+
+      h+='<div class="card center"><div class="kicker">'+(f.cat?"Categoria revelada: "+esc(f.cat):"Categoria ainda é mistério (revela com 3 erros)")+' · erros '+f.errors+"/"+f.maxErrors+'</div>'+
+        '<p class="hint">Cartas na mesa: '+r.participants.map(id=>esc(nameOf(id))+": <strong>"+esc(f.catCards?f.catCards[id]:"")+"</strong>").join(" · ")+'</p>'+
         '<div style="display:flex;justify-content:center">'+svg+'</div>'+
         '<div style="font-size:clamp(1.6rem,6vw,2.6rem);font-weight:800;letter-spacing:.18em;word-break:break-all">'+esc(f.pattern)+'</div>'+
         (f.wrong.length?'<p class="hint">Letras que já foram pra forca: <strong>'+esc(f.wrong.join(" · "))+'</strong></p>':"")+
