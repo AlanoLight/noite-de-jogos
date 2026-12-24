@@ -312,6 +312,34 @@
   body.judge .judge-main:has(.lobby-games)>.hostbar .btn{width:auto;flex:1 1 auto}
   body.judge .lobby-games{grid-auto-rows:102px;align-content:start}
   body.judge .lobby-code svg{width:min(180px,21vh)}
+  /* ===== refatoração UX: juiz zero rolagem em todas as telas ===== */
+  body.judge{width:100vw}
+  body.judge .judge-main>.card{padding:14px 18px}
+  body.judge .answers{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  body.judge .choices{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  body.judge .choice{min-height:48px;padding:10px 12px}
+  body.judge .judge-main>.hostbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:auto;padding-top:8px}
+  body.judge .judge-main>.hostbar .row{display:contents}
+  body.judge .judge-main>.hostbar .btn{width:auto;flex:1 1 auto}
+  body.judge .secret{padding:16px;margin:0}
+  body.judge .mascot-toggle{position:absolute;top:10px;right:10px;background:rgba(26,13,48,.75);
+    border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 12px;
+    font-size:.75rem;font-weight:700;min-height:32px;z-index:5}
+  body.judge .judge-stage{position:relative}
+  body.judge .judge-char.min{width:min(150px,24vh)}
+  body.judge .judge-char.talking video{animation:talkBob .28s ease-in-out infinite alternate}
+  @keyframes talkBob{from{transform:scale(1)}to{transform:scale(1.035) translateY(-4px)}}
+  .jubi-roam{position:fixed;bottom:4px;left:0;width:104px;z-index:40;pointer-events:none;
+    animation:jubiRoam 38s linear infinite alternate;opacity:.96}
+  .jubi-roam video{width:100%;display:block;filter:drop-shadow(0 8px 12px rgba(0,0,0,.4))}
+  @keyframes jubiRoam{0%{transform:translateX(6px) scaleX(1)}46%{transform:translateX(calc(100vw - 120px)) scaleX(1)}
+    50%{transform:translateX(calc(100vw - 120px)) scaleX(-1)}96%{transform:translateX(6px) scaleX(-1)}
+    100%{transform:translateX(6px) scaleX(1)}}
+  /* jogador: visual limpo, leitura fácil */
+  body:not(.judge) .card{padding:16px}
+  body:not(.judge) .prompt{line-height:1.3}
+  body:not(.judge) .choice{min-height:56px}
+  body:not(.judge) .btn{min-height:52px}
   body.judge .judge-char{position:relative;width:min(360px,52vh);aspect-ratio:1;cursor:pointer;
     animation:judgeBob 3.2s ease-in-out infinite}
   body.judge .judge-char video{width:100%;height:100%;object-fit:contain;pointer-events:none;
@@ -903,6 +931,7 @@ let inviteCode=""; // link de convite ?sala=CODIGO: entra direto, sem restaurar 
 let guessSel={},guessRid=null,showScores=false,confirmLeave=false,confirmReset=false;
 let reclaimOffer=null,joinForceNew=false; // recuperar a cadeira ao voltar com o mesmo nome
 let judgeVoice=store.get("nf_judge_voice")===true,lastJudgeSay="";
+let mascotMode=store.get("nf_mascot_mode")||"on";
 let lastSig="",lastPhaseKey="",botScheduled=new Set(),joinError="";
 const baseTopic=()=> "noitefamilia/v1/"+roomCode;
 const playerById=(list,id)=>(list||[]).find(p=>p.id===id);
@@ -1678,12 +1707,17 @@ function judgeStageHTML(){
     pub.players.slice().sort((a,b)=>b.score-a.score).map(pl=>
       '<span class="chip'+(pl.online||pl.bot?"":" off")+'">'+avatar(pl.name)+esc(pl.name)+
       '<span class="pts">'+pl.score+"</span>"+(pl.online||pl.bot?"":' <span class="tag off">caiu</span>')+"</span>").join("")+"</div>":"";
-  return '<div class="judge-stage"><div class="judge-char" data-act="jubiTap" title="Toca no juiz">'+
+  const char=mascotMode==="off"?"":'<div class="judge-char'+(mascotMode==="min"?" min":"")+
+    '" data-act="jubiTap" title="Toca no juiz">'+
     '<video src="'+JUDGE_ANIM[judgeAnimKey()]+'" autoplay muted loop playsinline></video>'+
-    '<span class="gavel">🔨</span></div>'+
+    '<span class="gavel">🔨</span></div>';
+  const walk=mascotMode==="on"?'<div class="jubi-roam" aria-hidden="true"><video src="'+
+    JUDGE_ANIM.idle+'" autoplay muted loop playsinline></video></div>':"";
+  return '<div class="judge-stage">'+char+
+    '<button class="mascot-toggle" data-act="toggleMascot">Mascote: '+
+    (mascotMode==="on"?"Ligado":mascotMode==="min"?"Minimizado":"Desligado")+"</button>"+
     '<div class="judge-speech"><div class="who">Jubi, o juiz da partida · Noite '+pub.night+" de 4</div>"+
-    '<div class="say">'+esc(judgeSay())+"</div>"+deal+"</div></div>"+score+
-    '';
+    '<div class="say">'+esc(judgeSay())+"</div>"+deal+"</div></div>"+score+walk;
 }
 /* Alertas gravados com voz de verdade (leve e engraçada); falas com nome
    ou dica caem pra voz do navegador, escolhendo a mais natural em pt-BR. */
@@ -1711,7 +1745,10 @@ function judgeSpeak(text,key){
   if(src){
     try{
       if(judgeAudio)judgeAudio.pause();
-      judgeAudio=new Audio(src);judgeAudio.play().catch(()=>{});
+      judgeAudio=new Audio(src);
+    const ch=document.querySelector(".judge-char");
+    if(ch){ch.classList.add("talking");judgeAudio.onended=()=>ch.classList.remove("talking");}
+    judgeAudio.play().catch(()=>{});return;
       return;
     }catch(e){}
   }
@@ -2317,7 +2354,7 @@ function render(){
   else if(pub.phase==="lobby")html=topbar()+judgeStageHTML()+jm(pausedHTML()+lobbyHTML());
   else html=topbar()+judgeStageHTML()+jm(pausedHTML()+gameHTML());
   try{document.body.classList.toggle("judge",!!isJudge())}catch(e){}
-  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice]);
+  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice,mascotMode]);
   if(sig===lastSig)return;
   lastSig=sig;
   const active=document.activeElement;
@@ -2428,6 +2465,9 @@ document.addEventListener("click",e=>{
       startHost(rand(6),nm,uid(),null,false);break}
     case "createJudge":{joinError="";
       startHost(rand(6),drafts.name.trim().slice(0,16)||"Juiz",uid(),null,true);break}
+    case "toggleMascot":
+      mascotMode=mascotMode==="on"?"min":mascotMode==="min"?"off":"on";
+      store.set("nf_mascot_mode",mascotMode);render(true);break;
     case "jubiTap":
       lastJudgeSay="";judgeSpeak("Voz do juiz ligada! Eu comando, vocês jogam!","voiceOn");break;
     case "pauseNight":act("pauseNight");toast("Mesa pausada e salva ⏸ Pode desligar o notebook.");break;
