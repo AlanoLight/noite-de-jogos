@@ -288,6 +288,11 @@
   body.judge .nights button{padding:8px 4px}
   body.judge .player{padding:7px 10px}
   body.judge .hostbar .btn{padding:9px 12px;min-height:40px}
+  body.judge .judge-main{height:100%}
+  body.judge .judge-main>.card:has(.games){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  body.judge .games{flex:1;min-height:0;grid-auto-rows:1fr}
+  body.judge .card svg{max-height:19vh}
+  body.judge .judge-main .hint{display:none}
   body.judge .judge-char{position:relative;width:min(360px,52vh);aspect-ratio:1;cursor:pointer;
     animation:judgeBob 3.2s ease-in-out infinite}
   body.judge .judge-char video{width:100%;height:100%;object-fit:contain;pointer-events:none;
