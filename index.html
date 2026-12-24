@@ -1001,6 +1001,30 @@ const IMPOSTOR_HINTS={
   "Bairro":["é do bairro, todo mundo conhece","já foi assunto na calçada","tem história antiga","passa na porta de casa"]
 };
 const IMPOSTOR_HINT_FALLBACK=["é uma coisa que todo mundo aqui conhece","já rendeu história nessa família","alguém aqui tem opinião forte sobre isso","parece simples, mas gera discussão"];
+/* Dicas focadas na categoria de cada carta (Impostor, Mímica e afins):
+   vagas de propósito — geram conversa sem entregar a palavra. */
+const CATEGORY_HINTS={
+  "Ação":["é algo que o corpo faz sem pedir licença","todo mundo já fez, nem que seja mal feito","dá pra reconhecer de longe"],
+  "Profissão":["é quem a gente chama quando aperta","tem uniforme, ferramenta ou mania própria","já salvou o dia de alguém aqui"],
+  "Animal":["tem pata, asa, rabo ou muita opinião","já apareceu no quintal ou no zoológico","faz barulho próprio"],
+  "Mico":["é mico clássico, todo mundo já pagou","acontece na pior hora possível","a família nunca esquece"],
+  "Dormir":["acontece de olho fechado","já acordou alguém da casa"],
+  "Sono":["bate depois do almoço de domingo","ninguém resiste por muito tempo"],
+  "Festa":["tem cheiro de comemoração","alguém sempre exagera"],
+  "Comida":["dá água na boca só de pensar","tem receita de família envolvida","some da mesa rapidinho"],
+  "Celular":["mora na tela do celular","já salvou e já entregou alguém"],
+  "Dinheiro":["envolve conta, troco ou aperto","todo mundo tem opinião sobre"],
+  "Mercado":["envolve lista, fila e esquecimento","alguém volta com coisa a mais"],
+  "Rua":["acontece fora de casa, na rua mesmo","vizinho sempre vê"],
+  "Viagem":["tem mala, estrada ou saudade","já rendeu foto e história"],
+  "Descanso":["é o momento de não fazer nada","todo mundo merece e poucos têm"],
+  "Cinema":["é de tela grande e pipoca","já fez alguém chorar no escuro"],
+  "Cozinha":["mora na cozinha e manda no tempero","já queimou, já salvou o almoço"]
+};
+function hintFor(cat){
+  const pool=(typeof IMPOSTOR_HINTS!=="undefined"&&IMPOSTOR_HINTS[cat])||CATEGORY_HINTS[cat]||IMPOSTOR_HINT_FALLBACK;
+  return pool[Math.floor(Math.random()*pool.length)];
+}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ================= estado global do cliente ================= */
@@ -1101,6 +1125,7 @@ function projectPublic(){
       confirmedIds:Object.keys(r.confirmed||{}),choiceIds:Object.keys(r.choices||{}),
       gains:null,lines:null,resultTitle:null,reveal:null};
     if(["provavel","eununca","escreveu","frase","tribunal"].includes(r.game))pr.prompt=r.card.text;
+    if(r.game==="mimica")pr.cat=r.card.cat;
     if(r.game==="forca"&&r.forca)pr.forca={cat:(r.forca.errors>=3||r.phase==="result")?r.card.cat:null,
       catCards:r.forca.catCards,catsInPlay:r.forca.catsInPlay,pattern:forcaPattern(r),
       guessed:r.forca.guessed,wrong:r.forca.wrong,errors:r.forca.errors,maxErrors:r.forca.maxErrors,
@@ -1131,7 +1156,7 @@ function projectPrivate(pid){
   if(r.game==="forca"&&r.participants.includes(pid)&&r.phase==="card")
     out.secret={cat:r.forca&&r.forca.catCards?r.forca.catCards[pid]:r.card.cat,forcaCard:true};
   if(r.game==="impostor"&&r.participants.includes(pid)&&["card","talk","vote"].includes(r.phase))
-    out.secret=(r.impostor===pid)?{impostor:true}:{word:r.card.text,cat:r.card.cat};
+    out.secret=(r.impostor===pid)?{impostor:true,cat:r.card.cat}:{word:r.card.text,cat:r.card.cat};
   out.my={
     voted:!!(r.votes&&r.votes[pid]),voteTarget:r.votes?r.votes[pid]||null:null,
     choice:r.choices?r.choices[pid]||null:null,
@@ -1161,15 +1186,25 @@ function afterChange(){
 }
 function drawCard(game){
   if(!H.used[game])H.used[game]=[];
+  if(!H.lastCat)H.lastCat={};
   for(let attempt=0;attempt<2;attempt++){
     const first=Math.random()<BOBAGEM_RATIO[H.night]?"bobagem":"leve";
     for(const heat of [first,first==="bobagem"?"leve":"bobagem"]){
       const pool=DECKS[game][heat];
-      const avail=pool.map((c,i)=>i).filter(i=>!H.used[game].includes(game+":"+heat+":"+i));
+      // baralho bem embaralhado e categoria sem repetir em sequência
+      // (nem no mesmo jogo, nem vindo do jogo anterior)
+      let avail=shuffle(pool.map((c,i)=>i).filter(i=>!H.used[game].includes(game+":"+heat+":"+i)));
+      const fresh=avail.filter(i=>{
+        const c=pool[i];const cat=Array.isArray(c)?c[1]:null;
+        return !cat||(cat!==H.lastCat[game]&&cat!==H.lastCatAny);
+      });
+      if(fresh.length)avail=fresh;
       if(avail.length){
-        const i=pick(avail);H.used[game].push(game+":"+heat+":"+i);
+        const i=avail[0];H.used[game].push(game+":"+heat+":"+i);
         const c=pool[i];
-        return Array.isArray(c)?{text:c[0],cat:c[1],heat}:{text:c,cat:null,heat};
+        const card=Array.isArray(c)?{text:c[0],cat:c[1],heat}:{text:c,cat:null,heat};
+        if(card.cat){H.lastCat[game]=card.cat;H.lastCatAny=card.cat}
+        return card;
       }
     }
     H.used[game]=[]; // baralho esgotado: reembaralha
@@ -1191,14 +1226,14 @@ function startGame(game){
     votes:{},choices:{},answers:{},guesses:{},confirmed:{},shuffled:null,answerVotes:null,
     performer:null,defendant:null,impostor:null,speakingOrder:null,notice:{},
     gains:null,lines:null,resultTitle:null,reveal:null,scored:false};
-  if(game==="mimica"){r.phase="mimica_ready";
+  if(game==="mimica"){r.phase="mimica_ready";r.hint=hintFor(r.card.cat);
     r.performer=parts[H.turns.mimica%parts.length];H.turns.mimica++}
   else if(game==="provavel")r.phase="vote";
   else if(game==="eununca")r.phase="choice";
   else if(game==="escreveu"||game==="frase")r.phase="write";
   else if(game==="impostor"){r.phase="card";r.impostor=pick(parts);
     r.speakingOrder=shuffle(parts);
-    r.hint=pick(IMPOSTOR_HINTS[r.card.cat]||IMPOSTOR_HINT_FALLBACK)}
+    r.hint=hintFor(r.card.cat)}
   else if(game==="forca"){r.phase="card";
     const allCats=[...new Set([...DECKS.forca.leve,...DECKS.forca.bobagem].map(c=>c[1]))];
     const dealtCats=shuffle(allCats).slice(0,parts.length); // cartas de categoria sem repetir
@@ -1834,7 +1869,7 @@ function judgeSay(){
   if(r.phase==="result")return r.resultTitle||"Resultado na tela!";
   switch(r.game+":"+r.phase){
     case "mimica:mimica_ready":return nameOf(r.performer)+", sua palavra já está no seu celular. Respira e mima!";
-    case "mimica:mimica_play":return "Valendo! Grita o palpite, mesa!";
+    case "mimica:mimica_play":return "Valendo! Categoria "+(r.cat||"")+" — grita o palpite, mesa!";
     case "impostor:card":return "Cartas distribuídas! Olha só a sua, sem mostrar pra ninguém…";
     case "forca:card":return "Cartas de categoria distribuídas, nenhuma repetida! Confere a sua no celular…";
     case "forca:play":return "Forca valendo! A palavra é de uma das categorias da mesa"+(r.forca&&r.forca.cat?": "+r.forca.cat:" — qual delas, ninguém sabe")+". Vez de "+nameOf(r.forca?r.forca.turn:null)+"!";
@@ -2307,7 +2342,9 @@ function gameHTML(){
           '<button class="btn" data-act="mimicaStart">Começar (75 segundos)</button>';
       }else{
         h+='<div class="card center"><h2>'+esc(perfName)+" vai mimicar</h2>"+
-          "<p>Prepara o palpite! A palavra só está no celular de "+esc(perfName)+".</p></div>";
+          "<p>Prepara o palpite! A palavra só está no celular de "+esc(perfName)+".</p>"+
+          (r.cat?'<p class="hint">Categoria da carta: <strong>'+esc(r.cat)+"</strong>"+
+            (r.hint?" · dica do juiz: "+esc(r.hint):"")+"</p>":"")+"</div>";
       }
     }else if(r.phase==="mimica_play"){
       h+=timerHTML();
@@ -2320,7 +2357,9 @@ function gameHTML(){
           '<div class="mt"><button class="btn ghost" data-act="mimicaSkip">Ninguém acertou / pular</button></div></div>';
       }else{
         h+='<div class="card center"><h2>'+esc(perfName)+" está mimando!</h2>"+
-          "<p>Grita o palpite! Quem acertar ganha 2 pontos junto com "+esc(perfName)+".</p></div>";
+          "<p>Grita o palpite! Quem acertar ganha 2 pontos junto com "+esc(perfName)+".</p>"+
+          (r.cat?'<p class="hint">Categoria: <strong>'+esc(r.cat)+"</strong>"+
+            (r.hint?" · dica do juiz: "+esc(r.hint):"")+"</p>":"")+"</div>";
       }
     }
   }
@@ -2527,8 +2566,9 @@ function secretHTML(collapsed){
   if(!show)
     return '<button class="btn ghost mb" data-act="toggleSecret">Ver minha carta de novo</button>';
   let inner;
-  if(s.impostor)inner='<div class="word">VOCÊ É O IMPOSTOR</div><div class="cat">Você não sabe a palavra. '+
-    "Escuta as pistas, blefa com confiança e tenta adivinhar.</div>";
+  if(s.impostor)inner='<div class="word">VOCÊ É O IMPOSTOR</div><div class="cat">Você não sabe a palavra'+
+    (s.cat?", só a categoria: <strong>"+esc(s.cat)+"</strong>":"")+
+    ". Escuta as pistas, blefa com confiança e tenta adivinhar.</div>";
   else inner='<div class="word">'+esc(s.word)+"</div>"+
     (s.cat?'<div class="cat">categoria: '+esc(s.cat)+"</div>":"");
   return '<div class="secret'+(s.impostor?" impostor":"")+'">'+inner+
