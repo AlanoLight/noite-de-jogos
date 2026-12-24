@@ -666,6 +666,7 @@ let brokerIdx=null;        // convidado: broker atual (diagnóstico na tela)
 let hostOnlineN=0;         // anfitrião: quantos brokers estão conectados
 let seenActs=new Map();    // anfitrião: ações já processadas (dedupe entre brokers)
 let drafts={name:"",code:"",answer:""};
+let inviteCode=""; // link de convite ?sala=CODIGO: entra direto, sem restaurar sessão antiga
 let guessSel={},guessRid=null,showScores=false,confirmLeave=false,confirmReset=false;
 let lastSig="",lastPhaseKey="",botScheduled=new Set(),joinError="";
 const baseTopic=()=> "noitefamilia/v1/"+roomCode;
@@ -1520,6 +1521,7 @@ function homeHTML(){
   '<p>Vários jogos de festa em um só lugar, cada um no seu celular. Um cria a mesa, '+
   'os outros entram com o código. Sem conta, sem instalar nada.</p></div>'+
   (joinError?'<div class="banner"><h2>Ops!</h2><p>'+esc(joinError)+"</p></div>":"")+
+  (inviteCode?'<div class="banner"><h2>Você foi convidado 🎉</h2><p>Mesa <b>'+esc(inviteCode)+'</b> — coloca seu nome aqui embaixo e toca em <b>Entrar na sala</b>.</p></div>':"")+
   '<div class="card"><label class="f" for="f-name">Seu nome (como a família te chama)</label>'+
   '<input class="field" id="f-name" data-draft="name" maxlength="16" autocomplete="off" placeholder="Ex.: Mauricio" value="'+esc(drafts.name)+'"></div>'+
   '<div class="card"><h2>Criar a mesa</h2><p>Você comanda os jogos e o placar fica salvo no seu aparelho pelas 4 noites. '+
@@ -2051,6 +2053,19 @@ document.addEventListener("click",e=>{
 
 /* ================= início / reconexão ================= */
 (function init(){
+  // Link de convite (?sala=CODIGO&nome=Nome): código já preenchido e sem
+  // restaurar a sessão salva — assim dá pra entrar como convidado mesmo num
+  // aparelho que já foi anfitrião, e a família entra com um toque no link.
+  try{
+    const params=new URLSearchParams(location.search);
+    const sala=(params.get("sala")||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+    if(sala.length===6){
+      inviteCode=sala;drafts.code=sala;
+      const nome=(params.get("nome")||"").trim().slice(0,16);
+      if(nome)drafts.name=nome;
+      render();return;
+    }
+  }catch(e){}
   const s=store.get("nf_session");
   if(s&&s.code&&s.pid){
     drafts.name=s.name||"";
