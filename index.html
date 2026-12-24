@@ -345,7 +345,9 @@
   body.judge .lobby-players .avatar{flex-basis:26px;height:26px;font-size:.8rem}
   body.judge .lobby-players .row{margin-top:6px}
   body.judge .lobby-players .btn{min-height:36px;padding:7px 12px}
-  body.judge .lobby-players .players{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body.judge .lobby-players .players{display:flex;flex-wrap:nowrap;overflow:hidden}
+  body.judge .lobby-players .player{flex:1 1 0;min-width:0}
+  body.judge .lobby-players .avatar{display:none}
   body.judge .lobby-night{padding:10px 14px}
   body.judge .lobby-code{padding:10px 14px}
   body.judge .lobby-code .bigcode{font-size:2.1rem}
