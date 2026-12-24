@@ -303,6 +303,7 @@ const BROKERS=[
   "wss://test.mosquitto.org:8081/mqtt",
   "wss://broker-cn.emqx.io:8084/mqtt"
 ];
+const BROKER_NAMES=["HiveMQ","EMQX","Eclipse","Mosquitto","EMQX-CN"];
 const _enc=new TextEncoder(),_dec=new TextDecoder();
 function _rl(n){const o=[];do{let b=n%128;n=Math.floor(n/128);if(n>0)b|=128;o.push(b)}while(n>0);return o}
 function _str(s){const b=_enc.encode(s);return [(b.length>>8)&255,b.length&255,...b]}
@@ -660,6 +661,10 @@ let role=null,myId=null,myName="",roomCode="";
 let H=null;                 // estado autoritativo (só no aparelho do anfitrião)
 let pub=null,priv=null;     // projeção pública + privada deste jogador
 let mqtt=null,connStatus="offline",connGen=0,searchAttempt=0,lastStateAt=0;
+let hostClients=[];        // anfitrião: uma conexão por broker, todas ao mesmo tempo
+let brokerIdx=null;        // convidado: broker atual (diagnóstico na tela)
+let hostOnlineN=0;         // anfitrião: quantos brokers estão conectados
+let seenActs=new Map();    // anfitrião: ações já processadas (dedupe entre brokers)
 let drafts={name:"",code:"",answer:""};
 let guessSel={},guessRid=null,showScores=false,confirmLeave=false,confirmReset=false;
 let lastSig="",lastPhaseKey="",botScheduled=new Set(),joinError="";
@@ -780,11 +785,15 @@ function projectPrivate(pid){
   return out;
 }
 function publishAll(){
-  if(role!=="host"||!mqtt||!mqtt.connected||!H)return;
-  mqtt.publish(baseTopic()+"/all",JSON.stringify({t:"state",s:pub}));
+  if(role!=="host"||!H||!hostClients.some(c=>c.online))return;
+  hostPublish(baseTopic()+"/all",JSON.stringify({t:"state",s:pub}));
   for(const p of H.players){
     if(p.bot)continue;
-    mqtt.publish(baseTopic()+"/p/"+p.id,JSON.stringify({t:"priv",s:projectPrivate(p.id)}));
+    // carta secreta só vai pelo broker onde aquele jogador está conectado
+    const payload=JSON.stringify({t:"priv",s:projectPrivate(p.id)});
+    const c=p.broker!=null?hostClients[p.broker]:null;
+    if(c&&c.online&&c.m)c.m.publish(baseTopic()+"/p/"+p.id,payload);
+    else if(p.broker==null)hostPublish(baseTopic()+"/p/"+p.id,payload);
   }
 }
 function afterChange(){
@@ -1179,14 +1188,14 @@ setInterval(()=>{
   if(changed)afterChange();else publishAll();
 },3000);
 /* ---- mensagens que chegam ao anfitrião ---- */
-function hostOnMsg(topic,payload){
+function hostOnMsg(topic,payload,bIdx){
   let m;try{m=JSON.parse(payload)}catch(e){return}
   if(!m||!H)return;
   if(m.t==="join"&&m.pid){
     const existing=playerById(H.players,m.pid);
-    if(existing){existing.online=true;existing.lastSeen=now();afterChange();return}
+    if(existing){existing.online=true;existing.lastSeen=now();existing.broker=bIdx;afterChange();return}
     if(H.players.length>=8){
-      if(mqtt&&mqtt.connected)mqtt.publish(baseTopic()+"/p/"+m.pid,
+      hostPublish(baseTopic()+"/p/"+m.pid,
         JSON.stringify({t:"error",msg:"A mesa já está cheia (8 jogadores)."}));
       return;
     }
@@ -1194,16 +1203,21 @@ function hostOnMsg(topic,payload){
     if(H.players.some(p=>p.name.toLowerCase()===nm.toLowerCase())){
       let i=2;while(H.players.some(p=>p.name===nm+" "+i))i++;nm=nm+" "+i;
     }
-    H.players.push({id:m.pid,name:nm,bot:false,score:0,online:true,lastSeen:now()});
+    H.players.push({id:m.pid,name:nm,bot:false,score:0,online:true,lastSeen:now(),broker:bIdx});
     afterChange();
     toast(nm+" entrou na mesa 🎉");
   }else if(m.t==="act"&&m.pid){
+    if(m.mid){ // mesma ação pode chegar por mais de um broker: processa uma vez só
+      if(seenActs.has(m.mid))return;
+      seenActs.set(m.mid,now());
+      if(seenActs.size>300)for(const [k,t] of seenActs)if(now()-t>60000)seenActs.delete(k);
+    }
     const p=playerById(H.players,m.pid);
-    if(p){p.online=true;p.lastSeen=now()}
+    if(p){p.online=true;p.lastSeen=now();p.broker=bIdx}
     handleAction(m.pid,m.a,m.d);
   }else if(m.t==="hb"&&m.pid){
     const p=playerById(H.players,m.pid);
-    if(p){const was=p.online;p.online=true;p.lastSeen=now();if(!was)afterChange()}
+    if(p){const was=p.online;p.online=true;p.lastSeen=now();p.broker=bIdx;if(!was)afterChange()}
   }
 }
 
@@ -1221,26 +1235,43 @@ async function keepAwake(){
   }}catch(e){}
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)keepAwake()});
-async function hostLoop(gen){
-  const order=brokerOrder();let i=0;
+/* Anfitrião conectado em TODOS os brokers ao mesmo tempo: cada convidado
+   entra pelo broker que funcionar no aparelho dele e sempre acha a mesa,
+   sem depender de todo mundo cair no mesmo servidor reserva. */
+function hostPublish(topic,payload){
+  for(const c of hostClients)if(c.online&&c.m)c.m.publish(topic,payload);
+}
+function updateHostStatus(){
+  hostOnlineN=hostClients.filter(c=>c.online).length;
+  const on=hostClients.find(c=>c.online&&c.m);
+  if(on)mqtt=on.m;
+  connStatus=hostOnlineN>0?"online":"connecting";
+  render();
+}
+async function hostBrokerLoop(gen,idx){
   while(gen===connGen&&role==="host"){
-    const idx=order[i%order.length];
-    connStatus=i===0?"connecting":"searching";render();
-    const m=new MQTT(BROKERS[idx]);mqtt=m;m.onmsg=hostOnMsg;
+    const entry=hostClients[idx];if(!entry)return;
+    const m=new MQTT(BROKERS[idx]);entry.m=m;m.onmsg=(t,pl)=>hostOnMsg(t,pl,idx);
     let closedResolve;const closed=new Promise(r=>closedResolve=r);
     m.onclose=()=>closedResolve();
     try{
       await m.connect();
       if(gen!==connGen){m.close();return}
-      store.set("nf_broker",idx);
+      entry.online=true;
       m.subscribe(baseTopic()+"/host");
-      connStatus="online";publishAll();render();keepAwake();
+      updateHostStatus();publishAll();keepAwake();
       await closed;
     }catch(e){}
-    if(gen!==connGen)return;
-    connStatus="connecting";render();
-    i++;await sleep(1500);
+    entry.online=false;entry.m=null;
+    if(gen!==connGen||role!=="host")return;
+    updateHostStatus();
+    await sleep(2500+idx*700); // reconecta sozinho, sem sincronizar as tentativas
   }
+}
+function hostLoop(gen){
+  hostClients=BROKERS.map((_,idx)=>({idx,m:null,online:false}));
+  hostOnlineN=0;connStatus="connecting";render();
+  BROKERS.forEach((_,idx)=>hostBrokerLoop(gen,idx));
 }
 function guestOnMsg(topic,payload){
   let m;try{m=JSON.parse(payload)}catch(e){return}
@@ -1257,7 +1288,7 @@ async function guestLoop(gen){
   const order=brokerOrder();let i=0;
   while(gen===connGen&&role==="guest"){
     const idx=order[i%order.length];
-    connStatus="searching";searchAttempt=i+1;render();
+    connStatus="searching";searchAttempt=i+1;brokerIdx=idx;render();
     const m=new MQTT(BROKERS[idx]);mqtt=m;m.onmsg=guestOnMsg;
     let closedResolve;const closed=new Promise(r=>closedResolve=r);
     let isClosed=false;m.onclose=()=>{isClosed=true;closedResolve()};
@@ -1302,13 +1333,16 @@ function startHost(code,name,pid,existing){
 }
 function startGuest(code,name,pid){
   role="guest";roomCode=code;myName=name;myId=pid;
-  pub=null;priv=null;lastStateAt=0;
+  pub=null;priv=null;lastStateAt=0;searchAttempt=0;brokerIdx=null;
   store.set("nf_session",{role:"guest",code,name,pid});
   connStatus="searching";render();
   guestLoop(++connGen);
 }
 function leaveSession(){
-  connGen++;if(mqtt)mqtt.close();mqtt=null;
+  connGen++;
+  for(const c of hostClients){try{c.m&&c.m.close()}catch(e){}}
+  hostClients=[];hostOnlineN=0;brokerIdx=null;searchAttempt=0;seenActs.clear();
+  if(mqtt)mqtt.close();mqtt=null;
   role=null;H=null;pub=null;priv=null;connStatus="offline";
   confirmLeave=false;showScores=false;showCacheta=false;cachetaSel=[];
   store.del("nf_session");lastSig="";render();
@@ -1317,7 +1351,7 @@ function act(a,d){
   if(role==="host")handleAction(myId,a,d);
   else if(role==="guest"){
     if(mqtt&&mqtt.connected)
-      mqtt.publish(baseTopic()+"/host",JSON.stringify({t:"act",pid:myId,a,d:d||{}}));
+      mqtt.publish(baseTopic()+"/host",JSON.stringify({t:"act",pid:myId,a,d:d||{},mid:uid()}));
     else toast("Sem conexão agora — tentando voltar pra mesa…");
   }
 }
@@ -1325,7 +1359,11 @@ function act(a,d){
 /* ================= interface ================= */
 let secretVisible=false,confirmNew=false;
 function connPill(){
-  if(connStatus==="online")return '<span class="pill"><span class="dot on"></span>conectado</span>';
+  if(connStatus==="online"){
+    const extra=role==="host"?" "+hostOnlineN+"/"+BROKERS.length
+      :(brokerIdx!=null?" · "+BROKER_NAMES[brokerIdx]:"");
+    return '<span class="pill"><span class="dot on"></span>conectado'+extra+'</span>';
+  }
   if(connStatus==="searching"||connStatus==="connecting")
     return '<span class="pill"><span class="dot" style="background:var(--amber)"></span>procurando a mesa…</span>';
   return '<span class="pill"><span class="dot" style="background:var(--coral)"></span>sem conexão</span>';
@@ -1503,7 +1541,8 @@ function homeHTML(){
 function searchingHTML(){
   return '<div class="card center" style="margin-top:8vh"><div class="spinner"></div>'+
   '<h2>Procurando a mesa '+esc(roomCode)+'…</h2>'+
-  '<p>Conferindo se o anfitrião já criou a sala. Tentativa '+searchAttempt+'.</p>'+
+  '<p>Conferindo se o anfitrião já criou a sala. Tentativa '+searchAttempt+
+  (brokerIdx!=null?' · servidor '+BROKER_NAMES[brokerIdx]:'')+'.</p>'+
   '<p class="hint">Se demorar, confere o código e se o celular do anfitrião está com o jogo aberto e com internet.</p>'+
   '<div class="mt"><button class="btn ghost" data-act="leave">Voltar e corrigir</button></div></div>';
 }
@@ -1861,7 +1900,7 @@ function render(){
   else if(!pub)html=topbar()+searchingHTML();
   else if(pub.phase==="lobby")html=topbar()+lobbyHTML();
   else html=topbar()+gameHTML();
-  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish]);
+  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,searchAttempt,brokerIdx,hostOnlineN]);
   if(sig===lastSig)return;
   lastSig=sig;
   const active=document.activeElement;
