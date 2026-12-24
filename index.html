@@ -438,6 +438,10 @@
   body.judge .judge-main{grid-column:1;grid-row:3}
   body.judge .judge-score{grid-row:4}
   .jubi-roam,.judge-char,.mascot-toggle{display:none!important}
+
+  body.judge .judge-main:has(.forca-pattern) .timer{font-size:2rem;line-height:1.1}
+  body.judge .judge-main:has(.forca-pattern) .card svg{width:110px!important}
+  body.judge .forca-pattern{font-size:clamp(1.4rem,3.4vw,2.2rem)!important}
 </style>
 </head>
 <body>
@@ -2388,7 +2392,7 @@ function gameHTML(){
       h+='<div class="card center"><div class="kicker">'+(f.cat?"Categoria revelada: "+esc(f.cat):"Categoria ainda é mistério (revela com 3 erros)")+' · erros '+f.errors+"/"+f.maxErrors+'</div>'+
         '<p class="hint">Cartas na mesa: '+r.participants.map(id=>esc(nameOf(id))+": <strong>"+esc(f.catCards?f.catCards[id]:"")+"</strong>").join(" · ")+'</p>'+
         '<div style="display:flex;justify-content:center">'+svg+'</div>'+
-        '<div style="font-size:clamp(1.6rem,6vw,2.6rem);font-weight:800;letter-spacing:.18em;word-break:break-all">'+esc(f.pattern)+'</div>'+
+        '<div class="forca-pattern" style="font-size:clamp(1.6rem,6vw,2.6rem);font-weight:800;letter-spacing:.18em;word-break:break-all">'+esc(f.pattern)+'</div>'+
         (f.wrong.length?'<p class="hint">Letras que já foram pra forca: <strong>'+esc(f.wrong.join(" · "))+'</strong></p>':"")+
         (f.lastLetter?'<p class="hint">Último lance: '+esc(nameOf(f.lastBy))+' — '+(f.lastLetter==="chute"?"chutou a palavra":'letra '+esc(f.lastLetter))+(f.lastOk?" ✅":" ❌")+'</p>':"")+
         '</div>';
