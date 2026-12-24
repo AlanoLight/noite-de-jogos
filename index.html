@@ -233,6 +233,42 @@
     .overlay{align-items:center;padding:20px}
   }
 
+  /* ================= telão do juiz (notebook não joga) ================= */
+  .judge-stage{display:flex;gap:18px;align-items:center;background:linear-gradient(140deg,#3d1e6e,#2a1450);
+    border:2px solid rgba(255,179,64,.5);border-radius:24px;padding:18px 22px;margin:0 0 16px;overflow:hidden}
+  .judge-face{flex:0 0 auto;width:104px;height:104px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd98a,#ffb340 70%);
+    display:flex;align-items:center;justify-content:center;font-size:3.4rem;position:relative;
+    animation:judgeBob 2.6s ease-in-out infinite;box-shadow:0 8px 0 rgba(0,0,0,.35)}
+  .judge-face .hat{position:absolute;top:-26px;left:50%;transform:translateX(-50%) rotate(-8deg);font-size:2.6rem}
+  .judge-face .gavel{position:absolute;right:-22px;bottom:2px;font-size:2.2rem;transform-origin:20% 80%;
+    animation:gavelTap 2.6s ease-in-out infinite}
+  @keyframes judgeBob{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-8px) rotate(1.5deg)}}
+  @keyframes gavelTap{0%,72%,100%{transform:rotate(0)}80%{transform:rotate(-38deg)}88%{transform:rotate(6deg)}}
+  .judge-speech{flex:1;min-width:0}
+  .judge-speech .who{font-size:.78rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--amber)}
+  .judge-speech .say{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:clamp(1.35rem,3.4vw,2.1rem);
+    font-weight:700;line-height:1.25;margin-top:4px;overflow-wrap:break-word}
+  .deal-row{display:flex;gap:8px;justify-content:center;margin:14px 0 4px}
+  .deal-card{width:44px;height:62px;border-radius:9px;background:linear-gradient(160deg,#ff7ac3,#7a2a5e);
+    border:2px solid rgba(255,246,233,.7);display:flex;align-items:center;justify-content:center;font-size:1.3rem;
+    animation:dealFly .7s cubic-bezier(.2,.9,.3,1.2) both}
+  @keyframes dealFly{from{transform:translateY(-46px) rotate(-16deg) scale(.6);opacity:0}
+    to{transform:translateY(0) rotate(var(--tilt,0deg)) scale(1);opacity:1}}
+  .judge-score{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+  .judge-score .chip{display:flex;align-items:center;gap:8px;background:#1a0d30;border:1px solid var(--line);
+    border-radius:999px;padding:7px 14px 7px 8px;font-weight:700}
+  .judge-score .chip .avatar{flex-basis:30px;height:30px;font-size:.85rem}
+  .judge-score .chip .pts{color:var(--amber);font-weight:800}
+  .judge-score .chip.off{opacity:.5}
+  body.judge .wrap{max-width:1240px}
+  body.judge .prompt{font-size:clamp(1.9rem,4.6vw,3rem)}
+  body.judge .timer{font-size:clamp(4.5rem,13vw,8.5rem)}
+  body.judge .bigcode{font-size:clamp(3rem,9vw,5.2rem)}
+  body.judge .answer .txt{font-size:1.35rem}
+  body.judge .player .nm{font-size:1.12rem}
+  @media (prefers-reduced-motion:reduce){.judge-face,.judge-face .gavel,.deal-card{animation:none}}
+  @media (max-width:640px){.judge-face{width:76px;height:76px;font-size:2.5rem}.judge-face .hat{font-size:1.9rem;top:-19px}}
+
   /* notebook/desktop: anfitrião na tela larga, duas colunas */
   @media (min-width:1024px){
     .wrap{max-width:1080px;padding:28px 32px 56px}
@@ -354,6 +390,101 @@ class MQTT{
     try{this.ws.send(_pkt(0x30,[..._str(topic),..._enc.encode(payload)]))}catch(e){}}
   close(){clearInterval(this.pingTimer);this.connected=false;
     try{this.ws&&this.ws.close()}catch(e){}}
+}
+/* QR mínimo: modo byte, correção M, versões 1-6 (link de convite cabe folgado) */
+const QR_TABLE={ // versão: [codewords de dados, ecc por bloco, nº de blocos, centros de alinhamento, bits restantes]
+  1:[16,10,1,[],0],2:[28,16,1,[6,18],7],3:[44,26,1,[6,22],7],
+  4:[64,18,2,[6,26],7],5:[86,24,2,[6,30],7],6:[108,16,4,[6,34],7]};
+const _gfExp=new Uint8Array(512),_gfLog=new Uint8Array(256);
+(function(){let x=1;for(let i=0;i<255;i++){_gfExp[i]=x;_gfLog[x]=i;x<<=1;if(x&0x100)x^=0x11d}
+  for(let i=255;i<512;i++)_gfExp[i]=_gfExp[i-255]})();
+function _gfMul(a,b){return a&&b?_gfExp[_gfLog[a]+_gfLog[b]]:0}
+function _rsGen(deg){let poly=[1];for(let i=0;i<deg;i++){const next=new Array(poly.length+1).fill(0);
+  for(let j=0;j<poly.length;j++){next[j]^=_gfMul(poly[j],_gfExp[i]);next[j+1]^=poly[j]}poly=next}return poly}
+function _rsEcc(data,deg){const gen=_rsGen(deg),res=new Array(deg).fill(0);
+  for(const b of data){const factor=b^res.shift();res.push(0);
+    for(let i=0;i<deg;i++)res[i]^=_gfMul(gen[deg-1-i],factor)}return res}
+function qrMatrix(text){
+  const bytes=[...new TextEncoder().encode(text)];
+  let version=0;
+  for(let v=1;v<=6;v++){if(bytes.length<=QR_TABLE[v][0]-2){version=v;break}}
+  if(!version)return null;
+  const [dataCw,eccPer,blocks,align,remBits]=QR_TABLE[version];
+  const bits=[];
+  const push=(val,len)=>{for(let i=len-1;i>=0;i--)bits.push((val>>i)&1)};
+  push(0x4,4);push(bytes.length,8);
+  bytes.forEach(b=>push(b,8));
+  push(0,Math.min(4,dataCw*8-bits.length));
+  while(bits.length%8)bits.push(0);
+  const data=[];
+  for(let i=0;i<bits.length;i+=8){let b=0;for(let j=0;j<8;j++)b=(b<<1)|bits[i+j];data.push(b)}
+  for(let pad=0xec;data.length<dataCw;pad^=0xec^0x11)data.push(pad);
+  const perBlock=dataCw/blocks,blockData=[],blockEcc=[];
+  for(let i=0;i<blocks;i++){const blk=data.slice(i*perBlock,(i+1)*perBlock);
+    blockData.push(blk);blockEcc.push(_rsEcc(blk,eccPer))}
+  const finalBits=[];
+  for(let i=0;i<perBlock;i++)for(let b=0;b<blocks;b++)push2(blockData[b][i]);
+  function push2(byte){for(let i=7;i>=0;i--)finalBits.push((byte>>i)&1)}
+  for(let i=0;i<eccPer;i++)for(let b=0;b<blocks;b++)push2(blockEcc[b][i]);
+  for(let i=0;i<remBits;i++)finalBits.push(0);
+  const size=version*4+17;
+  const mod=Array.from({length:size},()=>new Array(size).fill(null));
+  const set=(x,y,v)=>{if(x>=0&&x<size&&y>=0&&y<size)mod[y][x]=v};
+  const finder=(x0,y0)=>{for(let dy=-1;dy<8;dy++)for(let dx=-1;dx<8;dx++){
+    const x=x0+dx,y=y0+dy;if(x<0||x>=size||y<0||y>=size)continue;
+    const ring=(dx>=0&&dx<7&&(dy===0||dy===6))||(dy>=0&&dy<7&&(dx===0||dx===6));
+    const core=dx>=2&&dx<5&&dy>=2&&dy<5;
+    set(x,y,ring||core?1:0)}};
+  finder(0,0);finder(size-7,0);finder(0,size-7);
+  for(let i=8;i<size-8;i++){set(i,6,i%2?0:1);set(6,i,i%2?0:1)}
+  for(const cy of align)for(const cx of align){
+    if((cx===6&&cy===6)||(cx===6&&cy===size-7)||(cx===size-7&&cy===6))continue;
+    for(let dy=-2;dy<3;dy++)for(let dx=-2;dx<3;dx++)
+      set(cx+dx,cy+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1?1:0);
+  }
+  // reserva área de formato
+  for(let i=0;i<9;i++){if(mod[8][i]===null)set(i,8,0);if(mod[i][8]===null)set(8,i,0)}
+  for(let i=0;i<8;i++){set(size-1-i,8,0);set(8,size-1-i,0)}
+  set(8,size-8,1); // módulo escuro
+  // dados em zigue-zague, máscara 2 (colunas múltiplas de 3)
+  let bitIdx=0;
+  for(let right=size-1;right>=1;right-=2){
+    if(right===6)right=5;
+    for(let vert=0;vert<size;vert++){
+      for(let j=0;j<2;j++){
+        const x=right-j;
+        const upward=((right+1)&2)===0;
+        const y=upward?size-1-vert:vert;
+        if(mod[y][x]===null){
+          let bit=bitIdx<finalBits.length?finalBits[bitIdx++]:0;
+          if(x%3===0)bit^=1;
+          mod[y][x]=bit;
+        }
+      }
+    }
+  }
+  // informação de formato: ECC M (00) + máscara 2 (010)
+  let fmt=0b00010<<10,rem=fmt;
+  for(let i=0;i<10;i++)rem=(rem<<1)^(((rem>>9)&1)?0x537:0);
+  const fmtBits=(fmt|(rem&0x3ff))^0x5412;
+  const fb=i=>(fmtBits>>i)&1;
+  for(let i=0;i<6;i++)set(8,i,fb(i));
+  set(8,7,fb(6));set(8,8,fb(7));set(7,8,fb(8));
+  for(let i=9;i<15;i++)set(14-i,8,fb(i));
+  for(let i=0;i<8;i++)set(size-1-i,8,fb(i));
+  for(let i=8;i<15;i++)set(8,size-15+i,fb(i));
+  set(8,size-8,1);
+  return mod;
+}
+function qrSVG(text,px){
+  const mod=qrMatrix(text);if(!mod)return "";
+  const n=mod.length,q=4,total=n+q*2;
+  let d="";
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)
+    if(mod[y][x])d+="M"+(x+q)+" "+(y+q)+"h1v1h-1z";
+  return '<svg width="'+px+'" height="'+px+'" viewBox="0 0 '+total+" "+total+
+    '" role="img" aria-label="QR code do convite" style="background:#fff;border-radius:16px">'+
+    '<path d="'+d+'" fill="#1c0f31"/></svg>';
 }
 /* ================= baralhos =================
    Cada jogo tem cartas leves e de bobagem (humor de adulto que fala
@@ -654,6 +785,22 @@ const GAMES={
     icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#3a2c00" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M5 21h14M12 6v12"/><path d="M12 6L6 6m6 0h6"/><path d="M3 12l3-6 3 6a3.5 3.5 0 0 1-6 0zM15 12l3-6 3 6a3.5 3.5 0 0 1-6 0z"/></svg>'}
 };
 const BOBAGEM_RATIO={1:.25,2:.4,3:.55,4:.7};
+/* Dica besta do telão no Impostor: só pela categoria, vaga de propósito —
+   gera conversa sem ajudar o impostor a blefar. */
+const IMPOSTOR_HINTS={
+  "Lugar":["é um lugar bem legal de passear","dá pra ir de chinelo, mas não devia","alguém sempre se perde lá dentro","tem fila, tem gente, tem história"],
+  "Evento":["é um evento que junta a família toda","alguém sempre chora, ri ou come demais","tem foto constrangedora garantida","começa num horário, acaba em outro"],
+  "Objeto":["é um objeto que todo mundo já usou errado","some justo quando precisa","já causou briga em casa","cabe na mão, mas manda na casa"],
+  "Celular":["mora no celular de todo mundo aqui","já salvou e já entregou alguém","apita na hora errada","a família inteira conhece"],
+  "Quintal":["fica ali fora, esperando visita","já rendeu história de família","tem cheiro de fim de semana","alguém sempre fica encarregado"],
+  "Mercado":["envolve lista, fila e esquecimento","alguém sempre volta com coisa a mais","o preço já foi melhor","dá pra encontrar conhecido lá"],
+  "Geladeira":["fica geladinho esperando alguém abrir","já foi confundido com outra coisa","some da noite pro dia","tem dono, mas todo mundo pega"],
+  "Casa":["mora dentro de casa e manda no ambiente","todo mundo já disputou","é o cantinho favorito de alguém","já quebrou e ninguém assumiu"],
+  "Conta":["chega todo mês sem ser convidado","ninguém gosta, mas todo mundo conhece","já causou suspiro na mesa","vence sempre na pior hora"],
+  "Família":["é da família, então já sabe como é","todo mundo tem uma opinião sobre","já rendeu fofoca boa","aparece em toda reunião"],
+  "Bairro":["é do bairro, todo mundo conhece","já foi assunto na calçada","tem história antiga","passa na porta de casa"]
+};
+const IMPOSTOR_HINT_FALLBACK=["é uma coisa que todo mundo aqui conhece","já rendeu história nessa família","alguém aqui tem opinião forte sobre isso","parece simples, mas gera discussão"];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ================= estado global do cliente ================= */
@@ -668,6 +815,8 @@ let seenActs=new Map();    // anfitrião: ações já processadas (dedupe entre 
 let drafts={name:"",code:"",answer:""};
 let inviteCode=""; // link de convite ?sala=CODIGO: entra direto, sem restaurar sessão antiga
 let guessSel={},guessRid=null,showScores=false,confirmLeave=false,confirmReset=false;
+let reclaimOffer=null,joinForceNew=false; // recuperar a cadeira ao voltar com o mesmo nome
+let judgeVoice=store.get("nf_judge_voice")===true,lastJudgeSay="";
 let lastSig="",lastPhaseKey="",botScheduled=new Set(),joinError="";
 const baseTopic=()=> "noitefamilia/v1/"+roomCode;
 const playerById=(list,id)=>(list||[]).find(p=>p.id===id);
@@ -736,10 +885,10 @@ function projectCacheta(){
     rounds:c.rounds,totals,order,places,finished:c.finished,launched:c.launched};
 }
 
-function newHostState(code,hostId,hostName){
-  return {v:1,code,night:1,hostId,seq:0,phase:"lobby",game:null,round:null,celebrate:null,
+function newHostState(code,hostId,hostName,judge){
+  return {v:2,code,night:1,hostId,judge:!!judge,paused:false,seq:0,phase:"lobby",game:null,round:null,celebrate:null,
     seenUnlock:{},used:{},turns:{mimica:0,tribunal:0},ridSeq:0,cacheta:defaultCacheta(),
-    players:[{id:hostId,name:hostName,bot:false,score:0,online:true,lastSeen:now()}]};
+    players:judge?[]:[{id:hostId,name:hostName,bot:false,score:0,online:true,lastSeen:now()}]};
 }
 function persistHost(){if(H)store.set("nf_host_"+H.code,H)}
 function projectPublic(){
@@ -747,7 +896,7 @@ function projectPublic(){
   if(r){
     pr={rid:r.rid,game:r.game,phase:r.phase,participants:r.participants,deadline:r.deadline||null,
       performer:r.performer||null,defendant:r.defendant||null,speakingOrder:r.speakingOrder||null,
-      prompt:null,answers:null,votedIds:Object.keys(r.votes||{}),
+      prompt:null,hint:r.hint||null,answers:null,votedIds:Object.keys(r.votes||{}),
       answeredIds:Object.keys(r.answers||{}),guessedIds:Object.keys(r.guesses||{}),
       confirmedIds:Object.keys(r.confirmed||{}),choiceIds:Object.keys(r.choices||{}),
       gains:null,lines:null,resultTitle:null,reveal:null};
@@ -763,7 +912,7 @@ function projectPublic(){
     }
     if(r.game==="impostor"&&r.phase==="impostor_guess")pr.reveal={impostor:r.impostor};
   }
-  return {code:H.code,night:H.night,phase:H.phase,game:H.game,celebrate:H.celebrate,seq:H.seq,
+  return {code:H.code,night:H.night,judge:!!H.judge,paused:!!H.paused,phase:H.phase,game:H.game,celebrate:H.celebrate,seq:H.seq,
     players:H.players.map(p=>({id:p.id,name:p.name,bot:!!p.bot,score:p.score,online:!!p.online,isHost:p.id===H.hostId})),
     cacheta:projectCacheta(),
     round:pr};
@@ -828,7 +977,7 @@ function finishRound(gains,title,lines,reveal){
 function startGame(game){
   const meta=GAMES[game];if(!meta)return;
   if(H.night<meta.unlock)return;
-  const parts=H.players.filter(p=>p.bot||p.online||p.id===H.hostId).map(p=>p.id);
+  const parts=H.players.filter(p=>p.bot||p.online||(!H.judge&&p.id===H.hostId)).map(p=>p.id);
   if(parts.length<3){toast("Precisa de pelo menos 3 jogadores na mesa.");return}
   H.game=game;H.phase="game";H.celebrate=null;
   const r={rid:++H.ridSeq,game,phase:"",participants:parts,card:drawCard(game),deadline:null,
@@ -841,7 +990,8 @@ function startGame(game){
   else if(game==="eununca")r.phase="choice";
   else if(game==="escreveu"||game==="frase")r.phase="write";
   else if(game==="impostor"){r.phase="card";r.impostor=pick(parts);
-    r.speakingOrder=shuffle(parts)}
+    r.speakingOrder=shuffle(parts);
+    r.hint=pick(IMPOSTOR_HINTS[r.card.cat]||IMPOSTOR_HINT_FALLBACK)}
   else if(game==="tribunal"){r.phase="defense";
     r.defendant=parts[H.turns.tribunal%parts.length];H.turns.tribunal++;
     r.deadline=now()+60000}
@@ -977,10 +1127,13 @@ function forceAdvance(){
 }
 /* ---- ações (anfitrião valida tudo) ---- */
 function handleAction(pid,act,d){
-  d=d||{};const p=playerById(H.players,pid);if(!p)return;
-  const isHost=pid===H.hostId;const r=H.round;
+  d=d||{};const p=playerById(H.players,pid);
+  const isHost=pid===H.hostId;
+  if(!p&&!isHost)return; // o juiz comanda sem ter cadeira de jogador
+  const r=H.round;
+  if(H.paused&&act!=="resumeNight")return; // mesa pausada: nada anda
   const hostOnly=["startGame","setNight","toLobby","nextRound","force","addBot","removePlayer",
-    "resetScores","newVacation","impostorGuess","dismissCelebrate",
+    "resetScores","newVacation","impostorGuess","dismissCelebrate","pauseNight","resumeNight",
     "cachetaConfig","cachetaRound","cachetaUndo","cachetaFinish","cachetaReset"];
   if(hostOnly.includes(act)&&!isHost)return;
   switch(act){
@@ -990,6 +1143,14 @@ function handleAction(pid,act,d){
         H.seenUnlock[g]=true;H.celebrate=g}
       break}
     case "dismissCelebrate":H.celebrate=null;break;
+    case "pauseNight":
+      H.paused=true;
+      if(r&&r.deadline){r.pausedRemaining=Math.max(0,r.deadline-now());r.deadline=null}
+      break;
+    case "resumeNight":
+      H.paused=false;
+      if(r&&r.pausedRemaining!=null){r.deadline=now()+r.pausedRemaining;r.pausedRemaining=null}
+      break;
     case "startGame":startGame(d.game);break;
     case "nextRound":if(H.game)startGame(H.game);break;
     case "toLobby":H.phase="lobby";H.round=null;H.game=null;break;
@@ -1154,7 +1315,7 @@ function botAction(botId){
     return handleAction(botId,"endDefense");
 }
 function scheduleBots(){
-  if(role!=="host"||!H||!H.round)return;
+  if(role!=="host"||!H||!H.round||H.paused)return;
   const r=H.round;
   for(const pid of r.participants){
     const p=playerById(H.players,pid);
@@ -1170,7 +1331,7 @@ function scheduleBots(){
 }
 /* ---- relógio do anfitrião: prazos e presença ---- */
 setInterval(()=>{
-  if(role!=="host"||!H)return;
+  if(role!=="host"||!H||H.paused)return;
   const r=H.round;
   if(r&&r.deadline&&now()>=r.deadline){
     if(r.game==="mimica"&&r.phase==="mimica_play"){finishMimica("timeout");afterChange()}
@@ -1195,6 +1356,15 @@ function hostOnMsg(topic,payload,bIdx){
   if(m.t==="join"&&m.pid){
     const existing=playerById(H.players,m.pid);
     if(existing){existing.online=true;existing.lastSeen=now();existing.broker=bIdx;afterChange();return}
+    // voltou com o mesmo nome de quem caiu (outro navegador/aparelho):
+    // oferece a cadeira antiga, com pontos e carta, em vez de duplicar
+    const nm0=String(m.name||"").trim().slice(0,16);
+    const seat=nm0&&H.players.find(x=>!x.bot&&!x.online&&x.name.toLowerCase()===nm0.toLowerCase());
+    if(seat&&!m.forceNew){
+      hostPublish(baseTopic()+"/p/"+m.pid,JSON.stringify(
+        {t:"reclaim",pid:seat.id,name:seat.name,score:seat.score}));
+      return;
+    }
     if(H.players.length>=8){
       hostPublish(baseTopic()+"/p/"+m.pid,
         JSON.stringify({t:"error",msg:"A mesa já está cheia (8 jogadores)."}));
@@ -1279,6 +1449,7 @@ function guestOnMsg(topic,payload){
   if(!m)return;
   if(m.t==="state"&&m.s){pub=m.s;lastStateAt=now();render()}
   else if(m.t==="priv"){priv=m.s;render()}
+  else if(m.t==="reclaim"&&m.pid){reclaimOffer=m;render()}
   else if(m.t==="error"){
     joinError=m.msg||"Não deu pra entrar nessa mesa.";
     connGen++;if(mqtt)mqtt.close();
@@ -1299,7 +1470,7 @@ async function guestLoop(gen){
       m.subscribe(baseTopic()+"/all");
       m.subscribe(baseTopic()+"/p/"+myId);
       const before=lastStateAt;
-      m.publish(baseTopic()+"/host",JSON.stringify({t:"join",pid:myId,name:myName}));
+      m.publish(baseTopic()+"/host",JSON.stringify({t:"join",pid:myId,name:myName,forceNew:joinForceNew}));
       const t0=now();
       while(gen===connGen&&!isClosed&&lastStateAt===before&&now()-t0<5000)await sleep(250);
       if(gen!==connGen){m.close();return}
@@ -1322,13 +1493,15 @@ setInterval(()=>{
   if(role==="guest"&&mqtt&&mqtt.connected)
     mqtt.publish(baseTopic()+"/host",JSON.stringify({t:"hb",pid:myId}));
 },4000);
-function startHost(code,name,pid,existing){
+function startHost(code,name,pid,existing,judge){
   role="host";roomCode=code;myName=name;myId=pid;
-  H=existing||newHostState(code,pid,name);
+  H=existing||newHostState(code,pid,name,judge);
+  if(H.judge==null)H.judge=false;
+  if(H.paused==null)H.paused=false;
   ensureCacheta(); // estado salvo antigo, sem cacheta, ganha o padrão
   H.players.forEach(p=>{if(p.id===pid){p.online=true;p.lastSeen=now()}});
   pub=projectPublic();priv=projectPrivate(pid);
-  store.set("nf_session",{role:"host",code,name,pid});
+  store.set("nf_session",{role:"host",code,name,pid,judge:!!H.judge});
   persistHost();connStatus="connecting";render();
   hostLoop(++connGen);
 }
@@ -1344,7 +1517,7 @@ function leaveSession(){
   for(const c of hostClients){try{c.m&&c.m.close()}catch(e){}}
   hostClients=[];hostOnlineN=0;brokerIdx=null;searchAttempt=0;seenActs.clear();
   if(mqtt)mqtt.close();mqtt=null;
-  role=null;H=null;pub=null;priv=null;connStatus="offline";
+  role=null;H=null;pub=null;priv=null;connStatus="offline";reclaimOffer=null;joinForceNew=false;
   confirmLeave=false;showScores=false;showCacheta=false;cachetaSel=[];
   store.del("nf_session");lastSig="";render();
 }
@@ -1359,6 +1532,69 @@ function act(a,d){
 
 /* ================= interface ================= */
 let secretVisible=false,confirmNew=false;
+const isJudge=()=>role==="host"&&pub&&pub.judge;
+function inviteURL(){
+  try{return location.origin+location.pathname+"?sala="+roomCode}catch(e){return "?sala="+roomCode}
+}
+/* Falas do juiz: só do que já é público na mesa — nunca de carta secreta. */
+function judgeSay(){
+  if(!pub)return "Preparando a mesa…";
+  if(pub.paused)return "Mesa pausada e salva. Pode desligar o notebook — amanhã a gente continua daqui.";
+  const r=pub.round;
+  if(pub.phase==="lobby"){
+    const n=pub.players.length;
+    if(n===0)return "Mesa criada! Aponta a câmera pro QR code e entra, família.";
+    if(n<3)return "Já tem "+n+" na mesa. Chama o resto, que eu quero confusão completa.";
+    return "Mesa completa com "+n+"! Escolhe o jogo que eu comando daqui.";
+  }
+  if(!r)return "Bora jogar!";
+  const nome=GAMES[r.game]?GAMES[r.game].nome:"";
+  if(r.phase==="result")return r.resultTitle||"Resultado na tela!";
+  switch(r.game+":"+r.phase){
+    case "mimica:mimica_ready":return nameOf(r.performer)+", sua palavra já está no seu celular. Respira e mima!";
+    case "mimica:mimica_play":return "Valendo! Grita o palpite, mesa!";
+    case "impostor:card":return "Cartas distribuídas! Olha só a sua, sem mostrar pra ninguém…";
+    case "impostor:talk":return "Hora das pistas. Dica do juiz: "+(r.hint||"sem dica dessa vez")+".";
+    case "impostor:vote":return "Quem blefou? Vota no celular, sem olhar pro lado.";
+    case "impostor:impostor_guess":return "Pegaram o impostor! Última chance: qual era a palavra?";
+    case "provavel:vote":return "Quem é mais provável? Vota aí, sem perseguição… ou com.";
+    case "eununca:choice":return "Eu nunca… responde no celular. Quem já fez, assume!";
+    case "escreveu:write":case "frase:write":return "Escreve no celular, anonimamente. Capricha na bobagem.";
+    case "escreveu:guess":return "Respostas na tela! Quem escreveu cada uma?";
+    case "frase:frase_vote":return "Vota na frase mais engraçada. Na sua não vale!";
+    case "tribunal:defense":return nameOf(r.defendant)+", um minuto pra se defender. A mesa julga sem piedade.";
+    case "tribunal:vote":return "Defesa ouvida. Culpado ou inocente?";
+    default:return nome+" — bora!";
+  }
+}
+function judgeStageHTML(){
+  if(!isJudge())return "";
+  const r=pub.round;
+  let deal="";
+  if(r&&!pub.paused&&((r.game==="impostor"&&r.phase==="card")||
+     (r.game==="mimica"&&r.phase==="mimica_ready"))){
+    deal='<div class="deal-row">'+r.participants.map((id,i)=>
+      '<div class="deal-card" style="animation-delay:'+(i*0.13)+'s;--tilt:'+((i%3-1)*7)+'deg">🃏</div>').join("")+"</div>";
+  }
+  const score=pub.players.length?'<div class="judge-score">'+
+    pub.players.slice().sort((a,b)=>b.score-a.score).map(pl=>
+      '<span class="chip'+(pl.online||pl.bot?"":" off")+'">'+avatar(pl.name)+esc(pl.name)+
+      '<span class="pts">'+pl.score+"</span>"+(pl.online||pl.bot?"":' <span class="tag off">caiu</span>')+"</span>").join("")+"</div>":"";
+  return '<div class="judge-stage"><div class="judge-face"><span class="hat">🎩</span>🦉<span class="gavel">🔨</span></div>'+
+    '<div class="judge-speech"><div class="who">Jubi, o juiz da partida · Noite '+pub.night+" de 4</div>"+
+    '<div class="say">'+esc(judgeSay())+"</div>"+deal+"</div></div>"+score;
+}
+function judgeSpeak(text){
+  if(!judgeVoice||!isJudge()||text===lastJudgeSay)return;
+  lastJudgeSay=text;
+  try{
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang="pt-BR";u.rate=1.02;u.pitch=1.05;
+    const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith("pt"));
+    if(vs.length)u.voice=vs[0];
+    speechSynthesis.cancel();speechSynthesis.speak(u);
+  }catch(e){}
+}
 function connPill(){
   if(connStatus==="online"){
     const extra=role==="host"?" "+hostOnlineN+"/"+BROKERS.length
@@ -1372,7 +1608,7 @@ function connPill(){
 function topbar(){
   if(!role)return "";
   return '<div class="topbar"><div class="brand">Noite em Família<small>sala '+esc(roomCode)+
-    (pub?" · Noite "+pub.night:"")+'</small></div><div class="spacer"></div>'+connPill()+
+    (pub?" · Noite "+pub.night+(pub.judge?" · modo juiz":""):"")+'</small></div><div class="spacer"></div>'+connPill()+
     '<button class="pill" data-act="openCacheta" aria-label="Cacheta">🃏 Cacheta</button>'+
     '<button class="pill" data-act="scores" aria-label="Placar">Placar</button></div>';
 }
@@ -1455,8 +1691,9 @@ function cachetaHTML(){
   const c=pub.cacheta;
   const isHost=role==="host";
   let h='<div class="hero"><h1>🃏 Cacheta</h1><p>Baralho de verdade na mesa, placar aqui. '+
-    (isHost?'Você é o anfitrião: só você anota e configura. Todo mundo acompanha pelo próprio celular.'
-           :'O anfitrião anota as rodadas; seu placar atualiza aqui sozinho.')+'</p></div>';
+    (isHost?(pub.judge?'Você é o juiz: só você anota e configura no telão. Todo mundo acompanha pelo próprio celular.'
+                      :'Você é o anfitrião: só você anota e configura. Todo mundo acompanha pelo próprio celular.')
+           :'O '+(pub.judge?"juiz":"anfitrião")+' anota as rodadas; seu placar atualiza aqui sozinho.')+'</p></div>';
   if(!isHost&&c.places[myId]!=null){
     h+='<div class="card center"><div class="kicker">Sua posição na cacheta</div>'+
       '<h2 style="font-size:1.8rem;margin-top:6px">Você está em '+c.places[myId]+'º</h2>'+
@@ -1524,9 +1761,16 @@ function homeHTML(){
   (inviteCode?'<div class="banner"><h2>Você foi convidado 🎉</h2><p>Mesa <b>'+esc(inviteCode)+'</b> — coloca seu nome aqui embaixo e toca em <b>Entrar na sala</b>.</p></div>':"")+
   '<div class="card"><label class="f" for="f-name">Seu nome (como a família te chama)</label>'+
   '<input class="field" id="f-name" data-draft="name" maxlength="16" autocomplete="off" placeholder="Ex.: Mauricio" value="'+esc(drafts.name)+'"></div>'+
-  '<div class="card"><h2>Criar a mesa</h2><p>Você comanda os jogos e o placar fica salvo no seu aparelho pelas 4 noites. '+
-  'Mantém esta tela aberta durante a brincadeira.</p>'+
-  '<button class="btn" data-act="createRoom">Criar a mesa</button></div>'+
+  '<div class="card"><h2>Criar a mesa</h2><p>Você comanda os jogos e o placar fica salvo neste aparelho pelas 4 noites.</p>'+
+  '<div class="stack"><button class="btn" data-act="createRoom">Criar e jogar neste aparelho</button>'+
+  '<button class="btn mint" data-act="createJudge">🎩 Criar modo juiz (notebook não joga)</button></div>'+
+  '<p class="hint mt">No modo juiz, este aparelho vira o telão: o Jubi distribui as cartas, '+
+  'fala os alertas e mostra dicas e placar — sem ver carta secreta nenhuma. '+
+  'Todo mundo joga pelo próprio celular, você inclusive.</p></div>'+
+  '<div class="card"><h2>Restaurar backup da mesa</h2><p>Se a mesa foi salva num arquivo de backup, '+
+  'revive ela aqui com código, pontos e noite do mesmo jeito.</p>'+
+  '<label class="btn ghost" for="f-backup" style="cursor:pointer">Escolher arquivo de backup</label>'+
+  '<input type="file" id="f-backup" accept=".json,application/json" style="display:none"></div>'+
   '<div class="card"><h2>Entrar numa mesa</h2><p>Digita o código de 6 caracteres que o anfitrião te passar.</p>'+
   '<label class="f" for="f-code">Código da sala</label>'+
   '<input class="field code" id="f-code" data-draft="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC123" value="'+esc(drafts.code)+'">'+
@@ -1541,6 +1785,14 @@ function homeHTML(){
   "</div></div>";
 }
 function searchingHTML(){
+  if(reclaimOffer){
+    return '<div class="card center" style="margin-top:8vh"><div class="kicker">Você voltou!</div>'+
+    '<h2 style="font-size:1.6rem;margin-top:6px">'+esc(reclaimOffer.name)+', é você?</h2>'+
+    '<p>Sua cadeira está guardada na mesa '+esc(roomCode)+' com <b>'+reclaimOffer.score+
+    ' ponto(s)</b>. Continua de onde parou, com a mesma carta se tiver rodada rolando.</p>'+
+    '<div class="stack mt"><button class="btn mint" data-act="reclaimYes">Sou eu, continuar com meus pontos</button>'+
+    '<button class="btn ghost" data-act="reclaimNo">Não sou eu, entrar como jogador novo</button></div></div>';
+  }
   return '<div class="card center" style="margin-top:8vh"><div class="spinner"></div>'+
   '<h2>Procurando a mesa '+esc(roomCode)+'…</h2>'+
   '<p>Conferindo se o anfitrião já criou a sala. Tentativa '+searchAttempt+
@@ -1559,8 +1811,10 @@ function lobbyHTML(){
   }
   h+='<div class="card center"><div class="kicker">Código da sala</div>'+
     '<div class="bigcode">'+esc(pub.code)+"</div>"+
-    '<p class="hint">'+(isHost?"Passa esse código pra família entrar pelo celular de cada um.":
-      "Você está dentro! O anfitrião escolhe o jogo.")+"</p></div>";
+    (isHost?'<div style="display:flex;justify-content:center;margin:10px 0">'+qrSVG(inviteURL(),220)+"</div>"+
+      '<p class="hint">Aponta a câmera do celular pro QR code — ou digita o código. '+
+      'O mesmo QR serve pras 4 noites: quem voltar por ele retoma a própria cadeira e os pontos.</p>'
+      :'<p class="hint">Você está dentro! O '+(pub.judge?"juiz":"anfitrião")+" escolhe o jogo.</p>")+"</div>";
   h+='<div class="card"><h2>Quem está na mesa ('+pub.players.length+")</h2>"+
     '<div class="players">'+pub.players.map(p=>playerRow(p,{score:true,remove:isHost&&!p.isHost})).join("")+"</div>";
   if(isHost){
@@ -1594,7 +1848,11 @@ function lobbyHTML(){
        'Chama a família ou adiciona jogadores de teste.</p>';
   if(!isHost)h+='<p class="hint mt center">Esperando o anfitrião escolher o jogo…</p>';
   if(isHost){
-    h+='<div class="hostbar"><span class="lbl">Comandos do anfitrião</span>'+
+    h+='<div class="hostbar"><span class="lbl">Comandos do '+(pub.judge?"juiz":"anfitrião")+'</span>'+
+      '<div class="row"><button class="btn ghost small" data-act="pauseNight">⏸ Pausar a noite (salva tudo)</button>'+
+      '<button class="btn ghost small" data-act="backupDownload">⬇ Baixar backup da mesa</button>'+
+      (pub.judge?'<button class="btn ghost small" data-act="toggleVoice">'+
+        (judgeVoice?"🔊 Voz do juiz: ligada":"🔇 Voz do juiz: desligada")+"</button>":"")+"</div>"+
       (confirmReset
         ?'<div class="row"><button class="btn coral small" data-act="resetScores">Zerar placar mesmo</button>'+
          '<button class="btn ghost small" data-act="cancelConfirm">Cancelar</button></div>'
@@ -1634,8 +1892,25 @@ function hostBarHTML(){
     const lbl=labels[r.phase];
     if(lbl)h+='<button class="btn ghost small" data-act="force">'+lbl+"</button>";
   }
-  h+='<button class="btn ghost small" data-act="toLobby">Voltar pra mesa de jogos</button></div>';
+  h+='<div class="row"><button class="btn ghost small" data-act="pauseNight">⏸ Pausar a noite</button>'+
+    '<button class="btn ghost small" data-act="backupDownload">⬇ Backup da mesa</button>'+
+    (pub.judge?'<button class="btn ghost small" data-act="toggleVoice">'+
+      (judgeVoice?"🔊 Voz do juiz: ligada":"🔇 Voz do juiz: desligada")+"</button>":"")+"</div>"+
+    '<button class="btn ghost small" data-act="toLobby">Voltar pra mesa de jogos</button></div>';
   return h;
+}
+function pausedHTML(){
+  if(!pub||!pub.paused)return "";
+  if(role==="host"){
+    return '<div class="banner"><h2>⏸ Mesa pausada e salva</h2>'+
+      '<p>Pode desligar o notebook. Amanhã, abre o jogo aqui de novo: a mesa volta com o mesmo código, '+
+      'mesmo QR e mesmos pontos. Se quiser, baixa o backup antes.</p>'+
+      '<div class="stack mt"><button class="btn mint" data-act="resumeNight">▶ Retomar a noite</button>'+
+      '<button class="btn ghost" data-act="backupDownload">⬇ Baixar backup da mesa</button></div></div>';
+  }
+  return '<div class="banner"><h2>⏸ Mesa pausada</h2>'+
+    '<p>O juiz pausou a noite. Seu lugar e seus pontos estão guardados — '+
+    'quando retomar, é só abrir o mesmo link.</p></div>';
 }
 function resultHTML(){
   const r=pub.round;let h="";
@@ -1721,7 +1996,7 @@ function gameHTML(){
     }else if(r.phase==="mimica_play"){
       h+=timerHTML();
       if(myId===r.performer||role==="host"){
-        if(myId===r.performer)h+=secretHTML();
+        if(myId===r.performer&&!isJudge())h+=secretHTML();
         h+='<div class="card"><h2>Quem acertou?</h2><div class="choices">'+
           r.participants.filter(id=>id!==r.performer).map(id=>
             '<button class="choice" data-act="mimicaGuessed" data-id="'+esc(id)+'">'+
@@ -1805,8 +2080,14 @@ function gameHTML(){
   }
   else if(r.game==="impostor"){
     if(r.phase==="card"){
-      h+='<div class="card"><h2>Sua carta secreta</h2><p>Olha só você. Todo mundo recebeu a mesma palavra — '+
-        "menos uma pessoa, que recebeu só IMPOSTOR.</p></div>";
+      if(isJudge()){
+        h+='<div class="card center"><h2>Cartas nos celulares 📱</h2>'+
+          '<p>Cada um olha só a sua. O juiz não vê carta nenhuma — nem a do impostor.</p>'+
+          (r.hint?'<p class="prompt">Dica do juiz: '+esc(r.hint)+'.</p>':"")+"</div>";
+      }else{
+        h+='<div class="card"><h2>Sua carta secreta</h2><p>Olha só você. Todo mundo recebeu a mesma palavra — '+
+          "menos uma pessoa, que recebeu só IMPOSTOR.</p></div>";
+      }
       if(inRound){
         h+=secretHTML();
         if(!my.confirmed)
@@ -1816,7 +2097,9 @@ function gameHTML(){
       h+=waitingList(r.confirmedIds,"Já viu a carta:");
     }else if(r.phase==="talk"){
       h+=timerHTML();
-      h+='<div class="card"><h2>Hora das pistas</h2><p>Na ordem abaixo, cada um fala <strong>uma pista</strong> '+
+      h+='<div class="card"><h2>Hora das pistas</h2>'+
+        (r.hint?'<p class="prompt">Dica do juiz: '+esc(r.hint)+'.</p>':"")+
+        '<p>Na ordem abaixo, cada um fala <strong>uma pista</strong> '+
         "sobre a palavra — sem entregar demais. O impostor vai tentar pescar. Depois, votação.</p>"+
         '<div class="players">'+(r.speakingOrder||[]).map((id,i)=>
           '<div class="player">'+avatar(nameOf(id))+'<span class="nm">'+(i+1)+". "+esc(nameOf(id))+"</span></div>").join("")+
@@ -1897,12 +2180,13 @@ function scoresOverlay(){
 }
 function render(){
   let html;
-  if(showCacheta&&pub&&pub.cacheta)html=topbar()+cachetaHTML();
+  if(showCacheta&&pub&&pub.cacheta)html=topbar()+judgeStageHTML()+pausedHTML()+cachetaHTML();
   else if(!role)html=homeHTML();
   else if(!pub)html=topbar()+searchingHTML();
-  else if(pub.phase==="lobby")html=topbar()+lobbyHTML();
-  else html=topbar()+gameHTML();
-  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,searchAttempt,brokerIdx,hostOnlineN]);
+  else if(pub.phase==="lobby")html=topbar()+judgeStageHTML()+pausedHTML()+lobbyHTML();
+  else html=topbar()+judgeStageHTML()+pausedHTML()+gameHTML();
+  try{document.body.classList.toggle("judge",!!isJudge())}catch(e){}
+  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice]);
   if(sig===lastSig)return;
   lastSig=sig;
   const active=document.activeElement;
@@ -1918,10 +2202,14 @@ function render(){
   if(phaseKey!==lastPhaseKey){
     const first=lastPhaseKey==="";
     lastPhaseKey=phaseKey;
-    if(pub&&pub.round&&pub.round.phase==="write")drafts.answer="";
+    if(pub&&pub.round&&pub.round.phase==="write"){
+      const saved=store.get("nf_draft_answer");
+      drafts.answer=(saved&&saved.code===roomCode&&saved.rid===pub.round.rid)?saved.text:"";
+    }
     if(pub&&pub.round&&guessRid!==pub.round.rid){guessSel={};guessRid=pub.round.rid}
     secretVisible=false;
     if(!first){
+      judgeSpeak(judgeSay());
       try{navigator.vibrate&&navigator.vibrate(50)}catch(e){}
       if(pub&&pub.round&&pub.round.phase==="result"&&pub.round.gains&&pub.round.gains[myId]>0)confetti();
     }
@@ -1943,6 +2231,8 @@ document.addEventListener("input",e=>{
   if(!k)return;
   drafts[k]=k==="code"?e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6):e.target.value;
   if(k==="code")e.target.value=drafts[k];
+  if(k==="answer"&&pub&&pub.round)
+    store.set("nf_draft_answer",{code:roomCode,rid:pub.round.rid,text:drafts.answer});
 });
 document.addEventListener("keydown",e=>{
   if(e.key!=="Enter")return;
@@ -1954,6 +2244,37 @@ function validName(){
   if(!nm){toast("Coloca seu nome primeiro 🙂");const el=$("#f-name");if(el)el.focus();return null}
   return nm;
 }
+function downloadBackup(){
+  if(role!=="host"||!H)return;
+  persistHost();
+  const payload={app:"noite-em-familia",kind:"mesa-backup",version:2,
+    exportedAt:new Date().toISOString(),state:H};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="noite-em-familia-mesa-"+H.code+"-noite"+H.night+".json";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  toast("Backup da mesa baixado ⬇ Guarda ele que a mesa revive de qualquer aparelho.");
+}
+function importBackupFile(file){
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const data=JSON.parse(String(reader.result||""));
+      const st=data&&data.state?data.state:data;
+      if(!st||!st.code||!st.hostId||!Array.isArray(st.players))throw new Error("formato");
+      joinError="";inviteCode="";
+      startHost(st.code,st.judge?"Juiz":"Anfitrião",st.hostId,st,!!st.judge);
+      toast("Mesa "+st.code+" restaurada do backup 🎉");
+    }catch(e){toast("Esse arquivo não parece um backup da mesa. Confere aí.")}
+  };
+  reader.readAsText(file);
+}
+document.addEventListener("change",e=>{
+  if(e.target&&e.target.id==="f-backup")importBackupFile(e.target.files&&e.target.files[0]);
+});
 function doJoin(){
   const nm=validName();if(!nm)return;
   const code=drafts.code.trim().toUpperCase();
@@ -1967,7 +2288,29 @@ document.addEventListener("click",e=>{
   const a=el.dataset.act;
   switch(a){
     case "createRoom":{const nm=validName();if(!nm)return;joinError="";
-      startHost(rand(6),nm,uid(),null);break}
+      startHost(rand(6),nm,uid(),null,false);break}
+    case "createJudge":{joinError="";
+      startHost(rand(6),drafts.name.trim().slice(0,16)||"Juiz",uid(),null,true);break}
+    case "pauseNight":act("pauseNight");toast("Mesa pausada e salva ⏸ Pode desligar o notebook.");break;
+    case "resumeNight":act("resumeNight");toast("Noite retomada ▶ Bora jogar!");break;
+    case "backupDownload":downloadBackup();break;
+    case "toggleVoice":
+      judgeVoice=!judgeVoice;store.set("nf_judge_voice",judgeVoice);lastJudgeSay="";
+      if(judgeVoice)judgeSpeak("Voz do juiz ligada. Eu comando, vocês jogam!");
+      else try{speechSynthesis.cancel()}catch(e){}
+      lastSig="";render();break;
+    case "reclaimYes":{
+      if(!reclaimOffer)break;
+      const seat=reclaimOffer;reclaimOffer=null;joinForceNew=false;
+      startGuest(roomCode,seat.name,seat.pid);
+      toast("Cadeira recuperada, "+seat.name+"! Pontos e carta de volta 🎉");
+      break}
+    case "reclaimNo":
+      reclaimOffer=null;joinForceNew=true;
+      if(mqtt&&mqtt.connected)
+        mqtt.publish(baseTopic()+"/host",JSON.stringify(
+          {t:"join",pid:myId,name:myName,forceNew:true}));
+      lastSig="";render();break;
     case "joinRoom":doJoin();break;
     case "leave":leaveSession();break;
     case "askLeave":confirmLeave=true;lastSig="";render();break;
@@ -1995,8 +2338,8 @@ document.addEventListener("click",e=>{
     case "submitAnswer":{
       const txt=drafts.answer.trim();
       if(!txt){toast("Escreve alguma coisa — ou toca em passar.");break}
-      act("answer",{text:txt});drafts.answer="";break}
-    case "passAnswer":act("answer",{text:""});drafts.answer="";break;
+      act("answer",{text:txt});drafts.answer="";store.del("nf_draft_answer");break}
+    case "passAnswer":act("answer",{text:""});drafts.answer="";store.del("nf_draft_answer");break;
     case "guessChip":
       guessSel[el.dataset.aid]=el.dataset.id;
       el.parentElement.querySelectorAll("button").forEach(b=>b.classList.toggle("sel",b===el));
@@ -2053,29 +2396,30 @@ document.addEventListener("click",e=>{
 
 /* ================= início / reconexão ================= */
 (function init(){
-  // Link de convite (?sala=CODIGO&nome=Nome): código já preenchido e sem
-  // restaurar a sessão salva — assim dá pra entrar como convidado mesmo num
-  // aparelho que já foi anfitrião, e a família entra com um toque no link.
+  // Mesa que não morre: sessão salva neste aparelho manda. O link/QR de
+  // convite da mesma mesa retoma a cadeira (pontos e carta), nunca duplica.
+  const s=store.get("nf_session");
+  let sala="";
   try{
     const params=new URLSearchParams(location.search);
-    const sala=(params.get("sala")||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
-    if(sala.length===6){
-      inviteCode=sala;drafts.code=sala;
-      const nome=(params.get("nome")||"").trim().slice(0,16);
-      if(nome)drafts.name=nome;
-      render();return;
-    }
+    sala=(params.get("sala")||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+    if(sala.length!==6)sala="";
+    var nomeParam=(params.get("nome")||"").trim().slice(0,16);
   }catch(e){}
-  const s=store.get("nf_session");
-  if(s&&s.code&&s.pid){
+  if(s&&s.code&&s.pid&&(!sala||sala===s.code)){
     drafts.name=s.name||"";
     if(s.role==="host"){
       const saved=store.get("nf_host_"+s.code);
-      if(saved&&saved.hostId===s.pid){startHost(s.code,s.name,s.pid,saved);return}
+      if(saved&&saved.hostId===s.pid){startHost(s.code,s.name,s.pid,saved,!!saved.judge);return}
     }else if(s.role==="guest"){
       startGuest(s.code,s.name,s.pid);return;
     }
     store.del("nf_session");
+  }
+  if(sala){
+    inviteCode=sala;drafts.code=sala;
+    if(typeof nomeParam!=="undefined"&&nomeParam)drafts.name=nomeParam;
+    else if(s&&s.name)drafts.name=s.name;
   }
   render();
 })();
