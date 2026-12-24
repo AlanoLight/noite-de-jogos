@@ -1460,10 +1460,10 @@ function cachetaHTML(){
   if(!isHost&&c.places[myId]!=null){
     h+='<div class="card center"><div class="kicker">Sua posição na cacheta</div>'+
       '<h2 style="font-size:1.8rem;margin-top:6px">Você está em '+c.places[myId]+'º</h2>'+
-      '<p class="muted">com '+(c.totals[myId]||0)+' ponto(s) em '+c.rounds.length+' rodada(s)</p></div>';
+      '<p class="muted">com '+(c.totals[myId]||0)+((c.totals[myId]||0)===1?' ponto':' pontos')+' em '+c.rounds.length+(c.rounds.length===1?' rodada':' rodadas')+'</p></div>';
   }
   h+='<div class="card"><h2>Placar da cacheta</h2>'+cachetaRankingHTML(c)+
-    '<p class="hint mt">'+c.rounds.length+' rodada(s) anotada(s) · maior pontuação na frente</p></div>';
+    '<p class="hint mt">'+c.rounds.length+(c.rounds.length===1?' rodada anotada':' rodadas anotadas')+' · maior pontuação na frente</p></div>';
   h+=cachetaLaunchedHTML(c);
   if(isHost&&!c.finished){
     const remaining=pub.players.filter(pl=>!cachetaSel.includes(pl.id));
@@ -1805,8 +1805,8 @@ function gameHTML(){
   }
   else if(r.game==="impostor"){
     if(r.phase==="card"){
-      h+='<div class="card"><h2>Sua carta secreta</h2><p>Olha só você. Quatro pessoas receberam a mesma palavra — '+
-        "uma recebeu só IMPOSTOR.</p></div>";
+      h+='<div class="card"><h2>Sua carta secreta</h2><p>Olha só você. Todo mundo recebeu a mesma palavra — '+
+        "menos uma pessoa, que recebeu só IMPOSTOR.</p></div>";
       if(inRound){
         h+=secretHTML();
         if(!my.confirmed)
