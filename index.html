@@ -464,9 +464,9 @@ function qrMatrix(text){
     }
   }
   // informação de formato: ECC M (00) + máscara 2 (010)
-  let fmt=0b00010<<10,rem=fmt;
+  let rem=0b00010;
   for(let i=0;i<10;i++)rem=(rem<<1)^(((rem>>9)&1)?0x537:0);
-  const fmtBits=(fmt|(rem&0x3ff))^0x5412;
+  const fmtBits=((0b00010<<10)|(rem&0x3ff))^0x5412;
   const fb=i=>(fmtBits>>i)&1;
   for(let i=0;i<6;i++)set(8,i,fb(i));
   set(8,7,fb(6));set(8,8,fb(7));set(7,8,fb(8));
