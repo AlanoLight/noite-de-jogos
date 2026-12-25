@@ -1037,7 +1037,7 @@ let hostClients=[];        // anfitrião: uma conexão por broker, todas ao mesm
 let brokerIdx=null;        // convidado: broker atual (diagnóstico na tela)
 let hostOnlineN=0;         // anfitrião: quantos brokers estão conectados
 let seenActs=new Map();    // anfitrião: ações já processadas (dedupe entre brokers)
-let drafts={name:"",code:"",answer:""};
+let drafts={name:"",code:"",answer:"",spotify:""};
 let inviteCode=""; // link de convite ?sala=CODIGO: entra direto, sem restaurar sessão antiga
 let guessSel={},guessRid=null,showScores=false,confirmLeave=false,confirmReset=false;
 let reclaimOffer=null,joinForceNew=false; // recuperar a cadeira ao voltar com o mesmo nome
@@ -2182,8 +2182,33 @@ function poolHTML(){
       '<div class="player"'+(cur&&pl.id===cur.id?' style="outline:2px solid var(--amber,#ffb340)"':"")+'>'+
       avatar(pl.name)+'<span class="nm">'+esc(pl.name)+(cur&&pl.id===cur.id?" 🎤":"")+'</span>'+
       '<span class="score">'+(pool.scores[pl.id]||0)+'</span></div>').join("")+'</div></div>';
+  h+=spotifyHTML();
   h+='<button class="btn ghost" data-act="closePool">← Voltar pros jogos</button>';
   return h;
+}
+
+
+/* ===== Spotify na mesa (player embutido no notebook do juiz) ===== */
+function spotifyEmbedSrc(link){
+  if(!link)return "";
+  const m=String(link).match(/(playlist|album|track|artist|episode|show)[\/:]([A-Za-z0-9]{10,})/);
+  return m?"https://open.spotify.com/embed/"+m[1]+"/"+m[2]+"?utm_source=generator&theme=0":"";
+}
+function spotifyHTML(){
+  const link=store.get("nf_spotify")||"";
+  const src=spotifyEmbedSrc(link);
+  let h='<div class="card"><h2>🎵 Spotify na mesa</h2>';
+  if(src){
+    h+='<iframe style="border-radius:12px;width:100%;height:152px;border:0" src="'+esc(src)+
+      '" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>'+
+      '<div class="row mt" style="gap:8px"><a class="btn ghost small" target="_blank" rel="noopener" href="'+esc(link)+'">Abrir no Spotify</a>'+
+      '<button class="btn ghost small" data-act="spotifyClear">Trocar playlist</button></div>';
+  }else{
+    h+='<p class="hint">Cola o link de uma playlist, álbum ou música do Spotify e o player fica aqui na mesa, tocando no notebook.</p>'+
+      '<input class="field" id="f-spotify" data-draft="spotify" placeholder="https://open.spotify.com/playlist/…" value="'+esc(drafts.spotify||"")+'">'+
+      '<div class="mt"><button class="btn mint" data-act="spotifySave">🎵 Colocar pra tocar</button></div>';
+  }
+  return h+'</div>';
 }
 
 function cachetaHTML(){
@@ -2373,6 +2398,7 @@ function lobbyHTML(){
     h+='<p class="hint mt center">Precisa de pelo menos 3 jogadores pra começar (o ideal são 5). '+
        'Chama a família ou adiciona jogadores de teste.</p>';
   if(!isHost)h+='<p class="hint mt center">Esperando o anfitrião escolher o jogo…</p>';
+  if(isHost)h+=spotifyHTML();
   if(isHost){
     h+='<div class="hostbar"><span class="lbl">Comandos do '+(pub.judge?"juiz":"anfitrião")+'</span>'+
       '<div class="row"><button class="btn ghost small" data-act="pauseNight">⏸ Pausar a noite (salva tudo)</button>'+
@@ -2971,6 +2997,11 @@ document.addEventListener("click",e=>{
     case "poolCorrectBtn":poolCorrect("(manual)");break;
     case "poolPassBtn":poolPass();break;
     case "poolNewRoundBtn":poolNewRound();break;
+    case "spotifySave":{const v=(drafts.spotify||"").trim();
+      if(spotifyEmbedSrc(v)){store.set("nf_spotify",v);toast("Spotify na mesa 🎵")}
+      else toast("Esse link não parece do Spotify — cola o link da playlist");
+      lastSig="";render();break}
+    case "spotifyClear":store.del("nf_spotify");drafts.spotify="";lastSig="";render();break;
     case "cachetaPick":
       if(role==="host"&&!cachetaSel.includes(el.dataset.id)){cachetaSel.push(el.dataset.id);lastSig="";render()}
       break;
