@@ -456,6 +456,20 @@
   body.judge .spotify-card iframe{height:80px!important}
   body.judge .spotify-card .hint{display:none}
   body.judge .lobby-code svg{width:min(150px,17vh)}
+
+  /* encaixe por dispositivo: nada sobrepõe, em nenhuma tela */
+  body.judge{height:auto;min-height:100dvh;overflow-x:hidden;overflow-y:auto}
+  body.judge .wrap{height:auto;min-height:100dvh}
+  body.judge #app{height:auto;overflow:visible}
+  body.judge .judge-main{height:auto;overflow:visible}
+  body.judge .judge-main>.card{overflow:visible;flex:none}
+  body.judge .lobby-code svg{width:min(140px,16vh)}
+  body.judge .judge-main:has(.lobby-games)>.hostbar{flex-wrap:wrap}
+  body.judge .judge-main:has(.lobby-games)>.hostbar .btn{flex:1 1 180px}
+  body.judge .hostbar .lbl{flex:1 1 100%}
+  @media (max-width:900px){
+    body.judge .judge-main:has(.lobby-games)>.spotify-card{grid-row:auto}
+  }
   /* celular: juiz vira coluna normal com rolagem (telão é só tela larga) */
   @media (max-width:900px){
     body.judge{height:auto;overflow:visible;padding:0}
