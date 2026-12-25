@@ -2155,7 +2155,7 @@ function poolScoreSpeech(){
   const ps=poolPlayers().slice().sort((a,b)=>(pool.scores[b.id]||0)-(pool.scores[a.id]||0));
   return "Placar da piscina: "+ps.map(pl=>pl.name+" com "+(pool.scores[pl.id]||0)).join(", ")+".";
 }
-function poolPlayers(){return (pub?pub.players:[]).filter(pl=>!pl.bot)}
+function poolPlayers(){return pub?pub.players:[]}
 function poolStart(){
   const players=poolPlayers();
   pool={cat:"",letter:"",turn:0,usedCats:[],usedWords:[],scores:{},heard:"",micOn:false,deadline:0,round:0};
@@ -2177,6 +2177,10 @@ function poolAnnounce(prefix){
   const cur=poolCurrent();if(!cur)return;
   pool.deadline=now()+25000;pool.heard="";
   poolSpeak((prefix?prefix+" ":"")+"Vez de "+cur.name+". "+pool.cat+" com a letra "+pool.letter+". Valendo!");
+  if(cur.bot){const dl=pool.deadline;
+    setTimeout(()=>{if(showPool&&pool&&pool.deadline===dl){
+      if(Math.random()<.75)poolCorrect(pool.letter.toLowerCase()+"… (robô)");else poolPass();
+    }},3500+Math.random()*3000)}
   lastSig="";render();
 }
 function poolNext(msg){
