@@ -2232,6 +2232,10 @@ async function poolListen(){
       if(!e.results[i].isFinal)continue;
       const txt=e.results[i][0].transcript.trim();
       pool.heard=txt;lastSig="";render();
+      if(poolMode==="forca"){const L=pfHeard(txt);
+        if(L){pfLetter(L);return}
+        if(/passou|pula/.test(normTxt(txt))){pfNext("Passou. Próximo jogador!");return}
+        poolSpeak("Não entendi a letra. Fala só a letra, tipo: letra A.");return}
       const norm=txt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
       const words=norm.split(/[^a-z]+/).filter(Boolean);
       const hit=words.find(w=>w[0]===pool.letter.toLowerCase()&&!pool.usedWords.includes(w));
@@ -2253,19 +2257,118 @@ async function poolListen(){
 setInterval(()=>{
   if(showPool&&pool&&pool.deadline){
     const left=Math.ceil((pool.deadline-now())/1000);
-    if(left<=0){poolPass();return}
+    if(left<=0){if(poolMode==="forca")pfNext("Acabou o tempo! Próximo jogador!");else poolPass();return}
     if(left===10&&pool.warned!==pool.deadline){pool.warned=pool.deadline;
-      const cur=poolCurrent();poolSpeak("Dez segundos, "+(cur?cur.name:"")+"! "+pool.cat+" com a letra "+pool.letter+".")}
+      const cur=poolCurrent();poolSpeak("Dez segundos, "+(cur?cur.name:"")+"! "+(poolMode==="forca"?"Fala uma letra! Categoria "+pf.cat+".":pool.cat+" com a letra "+pool.letter+"."))}
     if(left===5&&pool.warned5!==pool.deadline){pool.warned5=pool.deadline;poolSpeak("Cinco!")}
   }
   if(showPool&&pool)render();
 },1000);
+
+/* ===== Forca falada na piscina ===== */
+let poolMode="categoria",pf=null;
+const normTxt=t=>t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+function pfStart(){
+  const all=[...DECKS.forca.leve,...DECKS.forca.bobagem];
+  const fresh=all.filter(c=>!(pool.usedCats||[]).includes(c[1]));
+  const src=fresh.length?fresh:all;
+  if(!fresh.length)pool.usedCats=[];
+  const card=src[Math.floor(Math.random()*src.length)];
+  pool.usedCats.push(card[1]);
+  pf={word:card[0],cat:card[1],guessed:[],errors:0,turn:0,over:false};
+  pool.round++;
+  pfAnnounce("Forca falada! Categoria: "+pf.cat+". Dica do juiz: "+hintFor(pf.cat)+
+    " A palavra tem "+pf.word.replace(/[^A-Za-zÀ-ÿ]/g,"").length+" letras.");
+}
+function pfPattern(){
+  return pf.word.split("").map(ch=>{
+    if(!/[A-Za-zÀ-ÿ]/.test(ch))return ch===" "?"   ":"-";
+    return pf.guessed.includes(normTxt(ch))?ch:"_";
+  }).join(" ");
+}
+function pfCurrent(){const ps=poolPlayers();return ps[pf.turn%Math.max(1,ps.length)]}
+function pfAnnounce(prefix){
+  const cur=pfCurrent();if(!cur)return;
+  pool.deadline=now()+30000;pool.heard="";
+  poolSpeak((prefix?prefix+" ":"")+"Vez de "+cur.name+". Fala uma letra!");
+  if(cur.bot){const dl=pool.deadline;
+    setTimeout(()=>{if(showPool&&poolMode==="forca"&&pf&&!pf.over&&pool.deadline===dl){
+      const freq="aeiosrnlmdutcpvbghfqjxz".split("").filter(l=>!pf.guessed.includes(l));
+      pfLetter(freq[Math.floor(Math.random()*Math.min(8,freq.length))]);
+    }},4000+Math.random()*3000)}
+  lastSig="";render();
+}
+function pfNext(msg){
+  pf.turn++;pfAnnounce(msg);
+}
+function pfLetter(letter){
+  if(!pf||pf.over)return;
+  letter=normTxt(letter).replace(/[^a-z]/g,"")[0];if(!letter)return;
+  const cur=pfCurrent();
+  if(pf.guessed.includes(letter)){
+    poolSpeak("A letra "+letter.toUpperCase()+" já foi! "+(cur?cur.name:"")+", fala outra letra.");return}
+  pf.guessed.push(letter);
+  const hits=pf.word.split("").filter(ch=>normTxt(ch)===letter).length;
+  const done=pf.word.split("").every(ch=>!/[A-Za-zÀ-ÿ]/.test(ch)||pf.guessed.includes(normTxt(ch)));
+  if(hits&&done){
+    pf.over=true;
+    pool.scores[cur.id]=(pool.scores[cur.id]||0)+1;
+    if(role==="host"&&H){const pl=H.players.find(x=>x.id===cur.id);
+      if(pl){pl.score=(pl.score||0)+1;persistHost();publishAll()}}
+    poolSpeak("Fechou! "+cur.name+" completou a palavra: "+pf.word+"! Ponto pra você. "+poolScoreSpeech());
+    lastSig="";render();return;
+  }
+  if(hits){
+    pfNext("Tem "+letter.toUpperCase()+"! "+hits+(hits===1?" vez":" vezes")+". Próximo jogador!");
+  }else{
+    pf.errors++;
+    const parts=["cabeça","corpo","braço esquerdo","braço direito","perna esquerda","perna direita"];
+    if(pf.errors>=6){
+      pf.over=true;
+      poolSpeak("Não tem "+letter.toUpperCase()+". A forca venceu! A palavra era: "+pf.word+". Ninguém pontuou. "+poolScoreSpeech());
+      lastSig="";render();return;
+    }
+    pfNext("Não tem "+letter.toUpperCase()+". Desenhou a "+parts[pf.errors-1]+". Erros: "+pf.errors+" de 6. Próximo jogador!");
+  }
+  lastSig="";render();
+}
+const LETTER_NAMES={a:"a",be:"b",ce:"c",de:"d",e:"e",efe:"f",ge:"g",aga:"h",i:"i",jota:"j",ka:"k",ele:"l",eme:"m",ene:"n",o:"o",pe:"p",que:"q",erre:"r",esse:"s",te:"t",u:"u",ve:"v",dabliu:"w",xis:"x",ipsilon:"y",ze:"z"};
+function pfHeard(txt){
+  const words=normTxt(txt).split(/[^a-z]+/).filter(Boolean);
+  for(const w of words){
+    if(w.length===1)return w;
+    if(LETTER_NAMES[w])return LETTER_NAMES[w];
+  }
+  return "";
+}
+
 function poolHTML(){
   const ps=poolPlayers();const cur=poolCurrent();
   const secs=pool&&pool.deadline?Math.max(0,Math.ceil((pool.deadline-now())/1000)):0;
   let h='<div class="hero"><h1>🏊 Jogo da Piscina</h1><p>Só o juiz na mesa. Ele chama um por um, escuta a resposta e marca o ponto. Celular de ninguém precisa sair da toalha.</p></div>';
   if(!ps.length)return h+'<div class="card center"><p>Precisa de jogadores na mesa primeiro.</p></div>'+
     '<button class="btn ghost" data-act="closePool">← Voltar pros jogos</button>';
+  h+='<div class="card"><div class="row" style="gap:8px">'+
+    '<button class="btn '+(poolMode==="categoria"?"":"ghost")+'" data-act="poolModeCat" style="flex:1">🏊 Categoria + letra</button>'+
+    '<button class="btn '+(poolMode==="forca"?"":"ghost")+'" data-act="poolModeForca" style="flex:1">🪢 Forca falada</button></div></div>';
+  if(poolMode==="forca"&&pf){
+    const fcur=pfCurrent();
+    h+='<div class="card center"><div class="kicker">Forca falada · Categoria '+esc(pf.cat)+'</div>'+
+      '<p class="muted">💡 '+esc(hintFor(pf.cat))+'</p>'+
+      '<div style="font-size:clamp(1.6rem,7vw,2.6rem);letter-spacing:.18em;font-weight:800;margin:12px 0">'+esc(pfPattern())+'</div>'+
+      '<p class="muted">Erros: '+pf.errors+'/6'+(pf.guessed.length?' · letras: '+pf.guessed.join(", ").toUpperCase():"")+'</p>'+
+      (pf.over?'<h2 style="font-size:1.6rem">Palavra: '+esc(pf.word)+'</h2>'
+              :'<h2 style="font-size:1.8rem">🎤 Vez de '+esc(fcur?fcur.name:"")+' — fala uma letra!</h2>'+
+               '<p class="muted">⏱ '+secs+'s'+(pool.heard?' · juiz ouviu: "'+esc(pool.heard)+'"':"")+'</p>')+'</div>';
+    h+='<div class="card"><div class="stack">'+
+      '<button class="btn" data-act="poolVoiceTest">🔊 Testar a voz do juiz</button>'+
+      '<button class="btn mint" data-act="poolMic">'+(pool.micOn?"🔴 Juiz escutando… (toca pra parar)":"🎤 Ligar o ouvido do juiz")+'</button>'+
+      (pf.over?'<button class="btn" data-act="pfNewBtn">🪢 Nova palavra da forca</button>'
+              :'<div class="choices">'+"abcdefghijklmnopqrstuvwxyz".split("").map(l=>
+                '<button class="choice" data-act="pfLetterBtn" data-l="'+l+'"'+(pf.guessed.includes(l)?" disabled":"")+'>'+l.toUpperCase()+'</button>').join("")+'</div>'+
+               '<button class="btn coral" data-act="pfPassBtn">⏭ Passou / próximo</button>')+
+      '</div><p class="hint mt">Fala só a letra perto do juiz — ou o juiz toca na letra aqui. Quem fechar a palavra ganha 1 ponto no geral. Seis erros, a forca vence.</p></div>';
+  }else{
   h+='<div class="card center"><div class="kicker">Rodada '+pool.round+' · Categoria</div>'+
     '<h2 style="font-size:2.2rem;margin:6px 0">'+esc(pool.cat)+'</h2>'+
     '<div class="kicker">com a letra</div><div class="bigcode">'+esc(pool.letter)+'</div>'+
@@ -2279,6 +2382,7 @@ function poolHTML(){
     '<button class="btn coral" data-act="poolPassBtn" style="flex:1">⏭ Passou / próximo</button></div>'+
     '<button class="btn ghost" data-act="poolNewRoundBtn">🔀 Trocar categoria e letra</button></div>'+
     '<p class="hint mt">Fala a palavra em voz alta perto do juiz. Se o microfone não estiver ligado, o juiz marca nos botões. Dizer "passou" também pula a vez. Cada acerto vale 1 ponto no placar geral.</p></div>';
+  }
   h+='<div class="card"><h2>Placar da piscina</h2><div class="players">'+
     ps.slice().sort((a,b)=>(pool.scores[b.id]||0)-(pool.scores[a.id]||0)).map(pl=>
       '<div class="player"'+(cur&&pl.id===cur.id?' style="outline:2px solid var(--amber,#ffb340)"':"")+'>'+
@@ -2909,7 +3013,7 @@ function render(){
   else if(pub.phase==="lobby")html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+lobbyHTML());
   else html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+gameHTML());
   try{document.body.classList.toggle("judge",!!isJudge())}catch(e){}
-  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,showPool,pool&&[pool.cat,pool.letter,pool.turn,pool.heard,pool.micOn,pool.scores,Math.ceil((pool.deadline-now())/1000)],searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice,role==="guest"&&lastStateAt&&now()-lastStateAt>15000]);
+  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,showPool,pool&&[pool.cat,pool.letter,pool.turn,pool.heard,pool.micOn,pool.scores,poolMode,pf&&[pf.word,pf.guessed,pf.errors,pf.turn,pf.over],Math.ceil((pool.deadline-now())/1000)],searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice,role==="guest"&&lastStateAt&&now()-lastStateAt>15000]);
   if(sig===lastSig)return;
   lastSig=sig;
   const active=document.activeElement;
@@ -3104,6 +3208,11 @@ document.addEventListener("click",e=>{
     case "poolCorrectBtn":poolCorrect("(manual)");break;
     case "poolPassBtn":poolPass();break;
     case "poolNewRoundBtn":poolNewRound();break;
+    case "poolModeCat":poolMode="categoria";poolNewRound();break;
+    case "poolModeForca":poolMode="forca";pfStart();break;
+    case "pfNewBtn":pfStart();break;
+    case "pfLetterBtn":pfLetter(el.dataset.l);break;
+    case "pfPassBtn":pfNext("Passou. Próximo jogador!");break;
     case "spotifySave":{const v=(drafts.spotify||"").trim();
       if(spotifyEmbedSrc(v)){store.set("nf_spotify",v);toast("Spotify na mesa 🎵")}
       else toast("Esse link não parece do Spotify — cola o link da playlist");
