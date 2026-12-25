@@ -2023,6 +2023,7 @@ function waitingList(doneIds,label){
 /* ================= cacheta: aba do placar (baralho real) =================
    Anfitrião edita; cada jogador vê a aba personalizada somente leitura,
    sincronizada pela projeção pública (pub.cacheta). */
+let showPool=false,pool=null,poolRec=null;
 let showCacheta=false,confirmCachetaReset=false,confirmCachetaFinish=false;
 let cachetaSel=[]; // ordem de classificação sendo montada pelo anfitrião
 function cachetaRankingHTML(c){
@@ -2074,6 +2075,117 @@ function cachetaLaunchedHTML(c){
         (c.launched.gains[id]||0)+'</span></div>';
     }).join("")+'</div></div>';
 }
+
+/* ===== Jogo da Piscina: só o juiz na mesa, comandado por voz ===== */
+const POOL_CATS=["Animal","Comida","Marca","Lugar","Profissão","Objeto","Fruta","Cor","Esporte","Filme","Música","País","Cidade","Nome de pessoa","Coisa de piscina","Coisa de praia","Eletrodoméstico","Parte do corpo"];
+const POOL_LETTERS="ABCDEFGHILMNOPQRSTUV";
+function poolSpeak(text){
+  try{
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang="pt-BR";u.rate=0.95;u.pitch=0.85;
+    const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith("pt"));
+    const sweet=vs.find(v=>/francisca|luciana|maria|google português|natural/i.test(v.name))||vs[0];
+    if(sweet)u.voice=sweet;
+    speechSynthesis.cancel();speechSynthesis.speak(u);
+  }catch(e){}
+}
+function poolPlayers(){return (pub?pub.players:[]).filter(pl=>!pl.bot)}
+function poolStart(){
+  const players=poolPlayers();
+  pool={cat:"",letter:"",turn:0,usedCats:[],usedWords:[],scores:{},heard:"",micOn:false,deadline:0,round:0};
+  players.forEach(pl=>pool.scores[pl.id]=0);
+  poolNewRound();
+}
+function poolNewRound(){
+  const fresh=POOL_CATS.filter(c=>!pool.usedCats.includes(c));
+  const cats=fresh.length?fresh:POOL_CATS;
+  if(!fresh.length)pool.usedCats=[];
+  pool.cat=cats[Math.floor(Math.random()*cats.length)];
+  pool.usedCats.push(pool.cat);
+  pool.letter=POOL_LETTERS[Math.floor(Math.random()*POOL_LETTERS.length)];
+  pool.usedWords=[];pool.round++;pool.turn=0;
+  poolAnnounce("Nova rodada! Categoria: "+pool.cat+". Letra: "+pool.letter+".");
+}
+function poolCurrent(){const ps=poolPlayers();return ps[pool.turn%Math.max(1,ps.length)]}
+function poolAnnounce(prefix){
+  const cur=poolCurrent();if(!cur)return;
+  pool.deadline=now()+25000;pool.heard="";
+  poolSpeak((prefix?prefix+" ":"")+"Vez de "+cur.name+". "+pool.cat+" com a letra "+pool.letter+". Valendo!");
+  lastSig="";render();
+}
+function poolNext(msg){
+  const ps=poolPlayers();
+  pool.turn++;
+  if(pool.turn>=ps.length){poolNewRound();return}
+  poolAnnounce(msg||"Próximo jogador!");
+}
+function poolCorrect(word){
+  const cur=poolCurrent();if(!cur)return;
+  pool.scores[cur.id]=(pool.scores[cur.id]||0)+1;
+  pool.usedWords.push(word);
+  if(role==="host"&&H){const pl=H.players.find(x=>x.id===cur.id);
+    if(pl){pl.score=(pl.score||0)+1;persistHost();publishAll()}}
+  poolNext("Boa, "+cur.name+"! "+word+". Ponto pra você. Próximo jogador!");
+}
+function poolPass(){
+  const cur=poolCurrent();
+  poolNext("Passou"+(cur?", "+cur.name:"")+". Próximo jogador!");
+}
+function poolListen(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast("Este navegador não escuta voz — usa os botões Acertou/Passou, ou abre no Chrome");return}
+  if(poolRec){try{poolRec.stop()}catch(e){}poolRec=null;pool.micOn=false;lastSig="";render();return}
+  const rec=new SR();poolRec=rec;
+  rec.lang="pt-BR";rec.continuous=true;rec.interimResults=false;
+  rec.onresult=e=>{
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      if(!e.results[i].isFinal)continue;
+      const txt=e.results[i][0].transcript.trim();
+      pool.heard=txt;lastSig="";render();
+      const norm=txt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+      const words=norm.split(/[^a-z]+/).filter(Boolean);
+      const hit=words.find(w=>w[0]===pool.letter.toLowerCase()&&!pool.usedWords.includes(w));
+      if(hit){poolCorrect(hit);return}
+      if(words.some(w=>/^(passou|pula|proximo|nao sei)$/.test(w))){poolPass();return}
+    }
+  };
+  rec.onend=()=>{if(poolRec===rec&&pool&&showPool){try{rec.start()}catch(e){pool.micOn=false;poolRec=null;lastSig="";render()}}};
+  rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){
+    pool.micOn=false;poolRec=null;toast("Microfone bloqueado — libera o mic pro juiz escutar");lastSig="";render()}};
+  try{rec.start();pool.micOn=true}catch(e){pool.micOn=false}
+  lastSig="";render();
+}
+setInterval(()=>{
+  if(showPool&&pool&&pool.deadline&&now()>pool.deadline)poolPass();
+  else if(showPool&&pool)render();
+},1000);
+function poolHTML(){
+  const ps=poolPlayers();const cur=poolCurrent();
+  const secs=pool&&pool.deadline?Math.max(0,Math.ceil((pool.deadline-now())/1000)):0;
+  let h='<div class="hero"><h1>🏊 Jogo da Piscina</h1><p>Só o juiz na mesa. Ele chama um por um, escuta a resposta e marca o ponto. Celular de ninguém precisa sair da toalha.</p></div>';
+  if(!ps.length)return h+'<div class="card center"><p>Precisa de jogadores na mesa primeiro.</p></div>'+
+    '<button class="btn ghost" data-act="closePool">← Voltar pros jogos</button>';
+  h+='<div class="card center"><div class="kicker">Rodada '+pool.round+' · Categoria</div>'+
+    '<h2 style="font-size:2.2rem;margin:6px 0">'+esc(pool.cat)+'</h2>'+
+    '<div class="kicker">com a letra</div><div class="bigcode">'+esc(pool.letter)+'</div>'+
+    '<h2 style="font-size:1.8rem;margin-top:10px">🎤 Vez de '+esc(cur?cur.name:"")+'</h2>'+
+    '<p class="muted">⏱ '+secs+'s'+(pool.heard?' · juiz ouviu: "'+esc(pool.heard)+'"':"")+'</p>'+
+    (pool.usedWords.length?'<p class="hint">Já falaram: '+pool.usedWords.map(esc).join(", ")+'</p>':"")+'</div>';
+  h+='<div class="card"><div class="stack">'+
+    '<button class="btn mint" data-act="poolMic">'+(pool.micOn?"🔴 Juiz escutando… (toca pra parar)":"🎤 Ligar o ouvido do juiz")+'</button>'+
+    '<div class="row" style="gap:8px"><button class="btn" data-act="poolCorrectBtn" style="flex:1">✅ Acertou</button>'+
+    '<button class="btn coral" data-act="poolPassBtn" style="flex:1">⏭ Passou / próximo</button></div>'+
+    '<button class="btn ghost" data-act="poolNewRoundBtn">🔀 Trocar categoria e letra</button></div>'+
+    '<p class="hint mt">Fala a palavra em voz alta perto do juiz. Se o microfone não estiver ligado, o juiz marca nos botões. Dizer "passou" também pula a vez. Cada acerto vale 1 ponto no placar geral.</p></div>';
+  h+='<div class="card"><h2>Placar da piscina</h2><div class="players">'+
+    ps.slice().sort((a,b)=>(pool.scores[b.id]||0)-(pool.scores[a.id]||0)).map(pl=>
+      '<div class="player"'+(cur&&pl.id===cur.id?' style="outline:2px solid var(--amber,#ffb340)"':"")+'>'+
+      avatar(pl.name)+'<span class="nm">'+esc(pl.name)+(cur&&pl.id===cur.id?" 🎤":"")+'</span>'+
+      '<span class="score">'+(pool.scores[pl.id]||0)+'</span></div>').join("")+'</div></div>';
+  h+='<button class="btn ghost" data-act="closePool">← Voltar pros jogos</button>';
+  return h;
+}
+
 function cachetaHTML(){
   const c=pub.cacheta;
   const isHost=role==="host";
@@ -2253,6 +2365,9 @@ function lobbyHTML(){
   h+='<button class="game" data-act="openCacheta">'+
     '<span class="ic" style="background:#ffe066">🃏</span><h3>Cacheta</h3>'+
     '<p>Baralho de verdade na mesa. Todo mundo começa com 100 e vai diminuindo; quem ficar com mais pontos no fim da partida pontua no geral.</p></button>';
+  if(isHost)h+='<button class="game" data-act="openPool">'+
+    '<span class="ic" style="background:#4cc9f0">🏊</span><h3>Jogo da Piscina</h3>'+
+    '<p>Só o juiz na mesa, sem celular pra ninguém: ele sorteia categoria e letra, chama um por um e escuta a resposta.</p></button>';
   h+="</div>";
   if(isHost&&onlineCount<3)
     h+='<p class="hint mt center">Precisa de pelo menos 3 jogadores pra começar (o ideal são 5). '+
@@ -2656,13 +2771,14 @@ function scoresOverlay(){
 function render(){
   let html;
   const jm=x=>(pub&&pub.judge)?'<div class="judge-main">'+x+"</div>":x;
-  if(showCacheta&&pub&&pub.cacheta)html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+cachetaHTML());
+  if(showPool&&pub)html=topbar()+poolHTML();
+  else if(showCacheta&&pub&&pub.cacheta)html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+cachetaHTML());
   else if(!role)html=homeHTML();
   else if(!pub)html=topbar()+searchingHTML();
   else if(pub.phase==="lobby")html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+lobbyHTML());
   else html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+gameHTML());
   try{document.body.classList.toggle("judge",!!isJudge())}catch(e){}
-  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice,role==="guest"&&lastStateAt&&now()-lastStateAt>15000]);
+  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,showPool,pool&&[pool.cat,pool.letter,pool.turn,pool.heard,pool.micOn,pool.scores,Math.ceil((pool.deadline-now())/1000)],searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice,role==="guest"&&lastStateAt&&now()-lastStateAt>15000]);
   if(sig===lastSig)return;
   lastSig=sig;
   const active=document.activeElement;
@@ -2848,6 +2964,13 @@ document.addEventListener("click",e=>{
       else toast("A cacheta abre dentro da mesa — cria ou entra numa sala primeiro 🃏");
       break;
     case "closeCacheta":showCacheta=false;cachetaSel=[];lastSig="";render();window.scrollTo(0,0);break;
+    case "openPool":showPool=true;poolStart();lastSig="";render();window.scrollTo(0,0);break;
+    case "closePool":showPool=false;if(poolRec){try{poolRec.stop()}catch(e){}poolRec=null}
+      try{speechSynthesis.cancel()}catch(e){}lastSig="";render();window.scrollTo(0,0);break;
+    case "poolMic":poolListen();break;
+    case "poolCorrectBtn":poolCorrect("(manual)");break;
+    case "poolPassBtn":poolPass();break;
+    case "poolNewRoundBtn":poolNewRound();break;
     case "cachetaPick":
       if(role==="host"&&!cachetaSel.includes(el.dataset.id)){cachetaSel.push(el.dataset.id);lastSig="";render()}
       break;
