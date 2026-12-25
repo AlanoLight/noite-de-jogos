@@ -3592,7 +3592,7 @@ document.addEventListener("click",e=>{
     case "closeTruco":showTruco=false;lastSig="";render();break;
     case "trucoStart":case "trucoPlay":case "trucoCall":case "trucoAccept":
     case "trucoRun":case "trucoRaise":case "trucoNext":
-      act(act,{i:el.dataset.i!=null?Number(el.dataset.i):undefined,k:el.dataset.k});break;
+      act(a,{i:el.dataset.i!=null?Number(el.dataset.i):undefined,k:el.dataset.k});break; // era act(act,...): o clique do truco morria em silêncio
     case "openPool":showPool=true;poolStart();lastSig="";render();window.scrollTo(0,0);break;
     case "closePool":showPool=false;if(poolRec){try{poolRec.stop()}catch(e){}poolRec=null}
       try{speechSynthesis.cancel()}catch(e){}lastSig="";render();window.scrollTo(0,0);break;
