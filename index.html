@@ -3180,10 +3180,6 @@ document.addEventListener("click",e=>{
     case "pfNewBtn":pfStart();break;
     case "pfLetterBtn":pfLetter(el.dataset.l);break;
     case "pfPassBtn":pfNext("Passou. Próximo jogador!");break;
-    case "spotifySave":{const v=(drafts.spotify||"").trim();
-      if(spotifyEmbedSrc(v)){store.set("nf_spotify",v);toast("Spotify na mesa 🎵")}
-      else toast("Esse link não parece do Spotify — cola o link da playlist");
-      lastSig="";render();break}
     case "spotifyClear":store.del("nf_spotify");drafts.spotify="";lastSig="";render();break;
     case "cachetaPick":
       if(role==="host"&&!cachetaSel.includes(el.dataset.id)){cachetaSel.push(el.dataset.id);lastSig="";render()}
