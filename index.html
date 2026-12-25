@@ -1639,7 +1639,7 @@ function handleAction(pid,act,d){
       }
       break;
     case "forcaLetter":forcaLetter(pid,d.letter);break;
-    case "trucoStart":if(isHost)trStartMatch(d.k);break;
+    case "trucoStart":if(isHost)trStartMatch(d.k);else toast("Só o anfitrião/juiz começa o truco.");break;
     case "trucoPlay":trPlay(pid,Number(d.i));break;
     case "trucoCall":trCall(pid,d.k);break;
     case "trucoAccept":trRespond(pid,true);break;
@@ -1947,7 +1947,7 @@ function leaveSession(){
   store.del("nf_session");lastSig="";render();
 }
 function act(a,d){
-  if(role==="host")handleAction(myId,a,d);
+  if(role==="host")handleAction(H?H.hostId:myId,a,d); // anfitrião comanda sempre como hostId da mesa
   else if(role==="guest"){
     if(mqtt&&mqtt.connected)
       mqtt.publish(baseTopic()+"/host",JSON.stringify({t:"act",pid:myId,a,d:d||{},mid:uid()}));
