@@ -1900,6 +1900,7 @@ async function guestLoop(gen){
   }
 }
 setInterval(()=>{if(role==="guest"&&pub)render()},5000);
+setInterval(()=>{if(role==="host")scheduleBots()},10000); // vez de quem caiu não trava a mão
 setInterval(()=>{
   if(role==="guest"&&mqtt&&mqtt.connected)
     mqtt.publish(baseTopic()+"/host",JSON.stringify({t:"hb",pid:myId}));
@@ -3389,7 +3390,8 @@ function render(){
   let html;
   const jm=x=>(pub&&pub.judge)?'<div class="judge-main">'+x+"</div>":x;
   if(showTruco&&pub)html=topbar()+pausedHTML()+trucoHTML()+
-    '<div class="mt"><button class="btn ghost" data-act="closeTruco">← Voltar pros jogos</button></div>';
+    '<div class="row mt" style="gap:8px">'+(role==="host"?'<button class="btn mint" data-act="trucoStart" data-k="2x2">🔄 Nova partida 2x2</button><button class="btn mint" data-act="trucoStart" data-k="1x1">🔄 Nova partida 1x1</button>':"")+
+    '<button class="btn ghost" data-act="closeTruco">← Voltar pros jogos</button></div>';
   else if(showPool&&pub)html=topbar()+poolHTML();
   else if(showCacheta&&pub&&pub.cacheta)html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+cachetaHTML());
   else if(!role)html=homeHTML();
