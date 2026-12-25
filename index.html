@@ -2139,6 +2139,7 @@ function duckMusic(on){
   }catch(e){}
 }
 
+try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices()}catch(e){}
 function poolSpeak(text){
   try{
     const u=new SpeechSynthesisUtterance(text);
@@ -3203,8 +3204,15 @@ document.addEventListener("click",e=>{
     case "closePool":showPool=false;if(poolRec){try{poolRec.stop()}catch(e){}poolRec=null}
       try{speechSynthesis.cancel()}catch(e){}lastSig="";render();window.scrollTo(0,0);break;
     case "poolMic":poolListen();break;
-    case "poolVoiceTest":try{speechSynthesis.cancel()}catch(e){}
-      poolSpeak("Alô, família! Eu sou o juiz da piscina. Categoria e letra eu sorteio, chamo um por um pelo nome, e quem falar a palavra certa ganha o ponto. Bora jogar!");break;
+    case "poolVoiceTest":{
+      // 1) voz gravada do juiz (não depende do sintetizador do iPhone)
+      try{const a=new Audio(JUDGE_VOICE.voiceOn);a.volume=1;a.play().catch(()=>{})}catch(e){}
+      // 2) voz falada dinâmica, destravando o sintetizador no toque
+      setTimeout(()=>{try{speechSynthesis.cancel()}catch(e){}
+        poolSpeak("Alô, família! Eu sou o juiz da piscina. Se você está ouvindo isso, minha voz está funcionando. Bora jogar!");
+        toast("Vozes no aparelho: "+(window.speechSynthesis?speechSynthesis.getVoices().length:0));
+      },1800);
+      break}
     case "poolCorrectBtn":poolCorrect("(manual)");break;
     case "poolPassBtn":poolPass();break;
     case "poolNewRoundBtn":poolNewRound();break;
