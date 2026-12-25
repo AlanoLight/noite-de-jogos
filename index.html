@@ -2632,6 +2632,33 @@ function projectTruco(){
       over:h.over,result:h.result,
       cardsLeft:Object.fromEntries(t.seats.map(id=>[id,h.hands[id].length]))}:null};
 }
+
+function trSuitIcon(suit,size){
+  size=size||22;
+  if(suit==="espadas")return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24"><path d="M12 2 L14 14 L12 17 L10 14 Z" fill="#7fb2e5" stroke="#1d4e89"/><rect x="7" y="16" width="10" height="2.4" rx="1" fill="#c99700"/><rect x="11" y="18.4" width="2" height="3.4" fill="#7a4a12"/></svg>';
+  if(suit==="paus")return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24"><path d="M9 21 L11 6 Q12 2 15 3 Q18 4 16.5 8 L13 21 Z" fill="#8a5a2b" stroke="#5b3a16"/><circle cx="12.5" cy="9" r="1.6" fill="#d9a441"/><circle cx="11.5" cy="14" r="1.6" fill="#d9a441"/></svg>';
+  if(suit==="copas")return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24"><path d="M6 3 H18 L17 10 Q16 14 12 14 Q8 14 7 10 Z" fill="#e8b93c" stroke="#9a7414"/><rect x="11" y="14" width="2" height="4" fill="#9a7414"/><rect x="7.5" y="18" width="9" height="2.2" rx="1" fill="#e8b93c" stroke="#9a7414"/></svg>';
+  return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#f2c94c" stroke="#b8860b" stroke-width="2"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#b8860b"/><path d="M12 8 L13.2 11 L16 11 L13.8 12.8 L14.6 15.8 L12 14 L9.4 15.8 L10.2 12.8 L8 11 L10.8 11 Z" fill="#b8860b"/></svg>';
+}
+function trCardHTML(c,small){
+  const fig={10:["SOTA","#2e7d5b"],11:["CAVALO","#7b4ba8"],12:["REI","#b03a3a"]};
+  const w=small?64:92,h=small?92:132;
+  let center;
+  if(fig[c[0]]){
+    center='<div style="background:linear-gradient(160deg,'+fig[c[0]][1]+',#2b2b3a);border-radius:8px;height:62%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">'+
+      trSuitIcon(c[1],small?26:38)+
+      '<span style="color:#ffe9a8;font-weight:800;font-size:'+(small?10:13)+'px;letter-spacing:.08em">'+fig[c[0]][0]+'</span></div>';
+  }else{
+    const n=c[0];let pips="";
+    for(let i=0;i<n;i++)pips+=trSuitIcon(c[1],n>5?(small?13:18):(small?18:26));
+    center='<div style="height:62%;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:1px">'+pips+'</div>';
+  }
+  return '<span style="display:inline-flex;flex-direction:column;width:'+w+'px;height:'+h+'px;background:#fffdf4;border:2px solid #d8c690;border-radius:10px;padding:5px 6px;box-shadow:0 3px 8px rgba(0,0,0,.35);color:#333;vertical-align:top">'+
+    '<span style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:'+(small?13:17)+'px">'+c[0]+trSuitIcon(c[1],small?14:18)+'</span>'+
+    center+
+    '<span style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:'+(small?13:17)+'px;transform:rotate(180deg)">'+c[0]+trSuitIcon(c[1],small?14:18)+'</span></span>';
+}
+
 function trucoHTML(){
   const t=pub.truco,isHost=role==="host";
   let h='<div class="hero"><h1>🃏 Truco Espanhol</h1><p>2 contra 2, baralho espanhol, envido, flor e truco. Partida de 24 pontos.</p></div>';
@@ -2659,14 +2686,16 @@ function trucoHTML(){
       hd.tricks.map(x=>x===null?"parda":"dupla "+(x===0?"A":"B")).join(" · ")+
       (hd.over?"":" · vez de <b>"+esc(nm(hd.turn))+"</b>")+'</p>';
     if(hd.trick.length)h+='<div class="players">'+hd.trick.map(x=>
-      '<div class="player"><span class="nm">'+esc(nm(x.pid))+'</span><span class="score">'+esc(trName(x.card))+'</span></div>').join("")+'</div>';
+      '<div class="player" style="flex-direction:column;gap:4px">'+trCardHTML(x.card,true)+'<span class="nm">'+esc(nm(x.pid))+'</span></div>').join("")+'</div>';
     h+='</div>';
     const myCards=(priv&&priv.trucoCards)||[];
     const iPlay=t.seats.includes(myId);
     if(iPlay&&!hd.over){
       h+='<div class="card"><h2>Suas cartas</h2><div class="choices">'+
-        myCards.map((c,i)=>'<button class="choice" data-act="trucoPlay" data-i="'+i+'"'+
-          (hd.turn===myId&&!hd.pending?"":" disabled")+'>'+esc(trName(c))+'</button>').join("")+'</div>';
+        myCards.map((c,i)=>'<button data-act="trucoPlay" data-i="'+i+'" title="'+esc(trName(c))+'" style="background:none;border:0;padding:2px;cursor:pointer'+
+          (hd.turn===myId&&!hd.pending?"":";opacity:.55")+'"'+
+          (hd.turn===myId&&!hd.pending?"":" disabled")+'>'+trCardHTML(c)+
+          '<div class="muted" style="font-size:.75rem;margin-top:2px">'+esc(trName(c))+'</div></button>').join("")+'</div>';
       const p=hd.pending;
       if(p&&trTeam({seats:t.seats},myId)!==p.team){
         h+='<div class="banner"><h2>'+esc(nm(p.from))+' cantou '+
