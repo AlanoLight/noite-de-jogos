@@ -1491,7 +1491,11 @@ function handleAction(pid,act,d){
   const isHost=pid===H.hostId;
   if(!p&&!isHost)return; // o juiz comanda sem ter cadeira de jogador
   const r=H.round;
-  if(H.paused&&act!=="resumeNight")return; // mesa pausada: nada anda
+  if(H.paused&&act!=="resumeNight"){
+    // começar um jogo novo retoma a noite (senão o botão morre em silêncio na tela do truco)
+    if(["trucoStart","startGame","nextRound"].includes(act)&&isHost)H.paused=false;
+    else return;
+  }
   const hostOnly=["startGame","setNight","toLobby","nextRound","force","addBot","removePlayer",
     "resetScores","newVacation","impostorGuess","dismissCelebrate","pauseNight","resumeNight",
     "cachetaConfig","cachetaRound","cachetaUndo","cachetaFinish","cachetaReset"];
@@ -3377,7 +3381,7 @@ function scoresOverlay(){
 function render(){
   let html;
   const jm=x=>(pub&&pub.judge)?'<div class="judge-main">'+x+"</div>":x;
-  if(showTruco&&pub)html=topbar()+trucoHTML()+
+  if(showTruco&&pub)html=topbar()+pausedHTML()+trucoHTML()+
     '<div class="mt"><button class="btn ghost" data-act="closeTruco">← Voltar pros jogos</button></div>';
   else if(showPool&&pub)html=topbar()+poolHTML();
   else if(showCacheta&&pub&&pub.cacheta)html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+cachetaHTML());
