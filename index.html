@@ -1815,6 +1815,7 @@ async function guestLoop(gen){
     i++;await sleep(1200);
   }
 }
+setInterval(()=>{if(role==="guest"&&pub)render()},5000);
 setInterval(()=>{
   if(role==="guest"&&mqtt&&mqtt.connected)
     mqtt.publish(baseTopic()+"/host",JSON.stringify({t:"hb",pid:myId}));
@@ -1831,7 +1832,23 @@ function startHost(code,name,pid,existing,judge){
   persistHost();connStatus="connecting";render();
   hostLoop(++connGen);
 }
+function savedHostTable(code){
+  const saved=store.get("nf_host_"+code);
+  return (saved&&saved.hostId&&saved.code===code)?saved:null;
+}
+function resumeSavedHost(code){
+  const saved=savedHostTable(code);if(!saved)return false;
+  connGen++;if(mqtt){try{mqtt.close()}catch(e){}mqtt=null}
+  const me=(saved.players||[]).find(pl=>pl.id===saved.hostId);
+  startHost(code,me?me.name:(saved.judge?"Juiz":"Anfitrião"),saved.hostId,saved,!!saved.judge);
+  toast("Mesa retomada! Você voltou como "+(saved.judge?"juiz":"anfitrião")+" 🎉");
+  return true;
+}
 function startGuest(code,name,pid){
+  // A mesa é DESTE aparelho: nunca entrar como convidado na própria mesa
+  // (isso apagava a sessão de anfitrião e a sala ficava órfã, procurando
+  // um anfitrião que era o próprio celular — tentativas infinitas).
+  if(savedHostTable(code)){resumeSavedHost(code);return}
   role="guest";roomCode=code;myName=name;myId=pid;
   pub=null;priv=null;lastStateAt=0;searchAttempt=0;brokerIdx=null;
   store.set("nf_session",{role:"guest",code,name,pid});
@@ -2115,11 +2132,27 @@ function cachetaHTML(){
   return h;
 }
 
+function savedTablesHTML(){
+  let codes=[];try{
+    for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+      if(k&&k.indexOf("nf_host_")===0)codes.push(k.slice(8));}
+  }catch(e){}
+  codes=codes.filter(c=>savedHostTable(c));
+  if(!codes.length)return "";
+  return '<div class="card"><h2>👑 Suas mesas neste aparelho</h2>'+
+    '<p class="hint">Mesas criadas aqui ficam guardadas com pontos e cartas. Retoma com um toque — mesmo depois de fechar o navegador.</p>'+
+    '<div class="stack mt">'+codes.map(c=>{
+      const t=savedHostTable(c);
+      return '<button class="btn mint" data-act="resumeTableBtn" data-code="'+esc(c)+'">Retomar mesa '+esc(c)+
+        ' ('+(t.judge?"modo juiz":"anfitrião")+', '+(t.players||[]).length+' jogadores)</button>';
+    }).join("")+'</div></div>';
+}
 function homeHTML(){
   return '<div class="hero"><h1>Noite em <span class="hl">Família</span></h1>'+
   '<p>Vários jogos de festa em um só lugar, cada um no seu celular. Um cria a mesa, '+
   'os outros entram com o código. Sem conta, sem instalar nada.</p></div>'+
   (joinError?'<div class="banner"><h2>Ops!</h2><p>'+esc(joinError)+"</p></div>":"")+
+  savedTablesHTML()+
   (inviteCode?'<div class="banner"><h2>Você foi convidado 🎉</h2><p>Mesa <b>'+esc(inviteCode)+'</b> — coloca seu nome aqui embaixo e toca em <b>Entrar na sala</b>.</p></div>':"")+
   '<div class="card"><label class="f" for="f-name">Seu nome (como a família te chama)</label>'+
   '<input class="field" id="f-name" data-draft="name" maxlength="16" autocomplete="off" placeholder="Ex.: Mauricio" value="'+esc(drafts.name)+'"></div>'+
@@ -2160,7 +2193,10 @@ function searchingHTML(){
   '<p>Conferindo se o anfitrião já criou a sala. Tentativa '+searchAttempt+
   (brokerIdx!=null?' · servidor '+BROKER_NAMES[brokerIdx]:'')+'.</p>'+
   '<p class="hint">Se demorar, confere o código e se o celular do anfitrião está com o jogo aberto e com internet.</p>'+
-  '<div class="mt"><button class="btn ghost" data-act="leave">Voltar e corrigir</button></div></div>';
+  (searchAttempt>=3?'<p class="hint"><b>Não achou o anfitrião.</b> Se a mesa foi criada NESTE celular, ela é sua: retoma aqui embaixo. Se foi em outro aparelho, esse aparelho precisa estar com o jogo aberto.</p>':"")+
+  '<div class="stack mt">'+
+  (savedHostTable(roomCode)?'<button class="btn mint" data-act="resumeOwnTable">👑 Essa mesa é minha — retomar como anfitrião</button>':"")+
+  '<button class="btn ghost" data-act="leave">Voltar e corrigir</button></div></div>';
 }
 function lobbyHTML(){
   const isHost=role==="host";
@@ -2263,6 +2299,13 @@ function hostBarHTML(){
       (judgeVoice?"🔊 Voz do juiz: ligada":"🔇 Voz do juiz: desligada")+"</button>":"")+"</div>"+
     '<button class="btn ghost small" data-act="toLobby">Voltar pra mesa de jogos</button></div>';
   return h;
+}
+function hostGoneHTML(){
+  if(role!=="guest"||!pub||!lastStateAt)return "";
+  if(now()-lastStateAt<15000)return "";
+  return '<div class="banner"><h2>⚠️ O '+(pub.judge?"juiz":"anfitrião")+' caiu da mesa</h2>'+
+  '<p>A mesa está guardada do jeitinho que estava — pontos, cartas e rodada. '+
+  'Quando o aparelho dele voltar com o jogo aberto, tudo continua daqui. Não precisa sair nem entrar de novo.</p></div>';
 }
 function pausedHTML(){
   if(!pub||!pub.paused)return "";
@@ -2601,13 +2644,13 @@ function scoresOverlay(){
 function render(){
   let html;
   const jm=x=>(pub&&pub.judge)?'<div class="judge-main">'+x+"</div>":x;
-  if(showCacheta&&pub&&pub.cacheta)html=topbar()+judgeStageHTML()+jm(pausedHTML()+cachetaHTML());
+  if(showCacheta&&pub&&pub.cacheta)html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+cachetaHTML());
   else if(!role)html=homeHTML();
   else if(!pub)html=topbar()+searchingHTML();
-  else if(pub.phase==="lobby")html=topbar()+judgeStageHTML()+jm(pausedHTML()+lobbyHTML());
-  else html=topbar()+judgeStageHTML()+jm(pausedHTML()+gameHTML());
+  else if(pub.phase==="lobby")html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+lobbyHTML());
+  else html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+gameHTML());
   try{document.body.classList.toggle("judge",!!isJudge())}catch(e){}
-  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice]);
+  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice,role==="guest"&&lastStateAt&&now()-lastStateAt>15000]);
   if(sig===lastSig)return;
   lastSig=sig;
   const active=document.activeElement;
@@ -2740,6 +2783,8 @@ document.addEventListener("click",e=>{
       lastSig="";render();break;
     case "joinRoom":doJoin();break;
     case "leave":leaveSession();break;
+    case "resumeOwnTable":resumeSavedHost(roomCode);break;
+    case "resumeTableBtn":resumeSavedHost(el.dataset.code);break;
     case "askLeave":confirmLeave=true;lastSig="";render();break;
     case "cancelLeave":confirmLeave=false;lastSig="";render();break;
     case "scores":showScores=true;lastSig="";render();break;
@@ -2848,6 +2893,7 @@ document.addEventListener("click",e=>{
     }
     store.del("nf_session");
   }
+  if(sala&&resumeSavedHost(sala))return;
   if(sala){
     inviteCode=sala;drafts.code=sala;
     if(typeof nomeParam!=="undefined"&&nomeParam)drafts.name=nomeParam;
