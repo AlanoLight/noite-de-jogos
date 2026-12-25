@@ -2659,6 +2659,12 @@ function trCardHTML(c,small){
     '<span style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:'+(small?13:17)+'px;transform:rotate(180deg)">'+c[0]+trSuitIcon(c[1],small?14:18)+'</span></span>';
 }
 
+function raiseLabel(p){
+  if(p.kind==="truco")return p.level===1?"RETRUCO!":p.level===2?"VALE QUATRO!":"";
+  if(p.kind==="envido")return p.level===1?"Envido envido":p.level===2?"Real envido":p.level===3?"Falta envido":"";
+  if(p.kind==="flor")return p.level===1?"Contraflor":p.level===2?"Contraflor al resto":"";
+  return "";
+}
 function trucoHTML(){
   const t=pub.truco,isHost=role==="host";
   let h='<div class="hero"><h1>🃏 Truco Espanhol</h1><p>2 contra 2, baralho espanhol, envido, flor e truco. Partida de 24 pontos.</p></div>';
@@ -2703,7 +2709,7 @@ function trucoHTML(){
            p.kind==="envido"?"ENVIDO":"FLOR")+'!</h2>'+
           '<div class="row mt" style="gap:8px"><button class="btn mint" data-act="trucoAccept">Quero!</button>'+
           '<button class="btn coral" data-act="trucoRun">Corro</button>'+
-          '<button class="btn" data-act="trucoRaise">Aumentar</button></div></div>';
+          (raiseLabel(p)?'<button class="btn" data-act="trucoRaise">'+raiseLabel(p)+'</button>':"")+'</div></div>';
       }else if(!p&&hd.turn===myId){
         h+='<div class="row mt" style="gap:8px;flex-wrap:wrap">'+
           (!hd.tricks.length&&!hd.envidoDone&&!hd.florDone?
