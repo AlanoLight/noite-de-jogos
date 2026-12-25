@@ -1639,7 +1639,7 @@ function handleAction(pid,act,d){
       }
       break;
     case "forcaLetter":forcaLetter(pid,d.letter);break;
-    case "trucoStart":if(isHost)trStartMatch(d.k);else toast("Só o anfitrião/juiz começa o truco.");break;
+    case "trucoStart":if(isHost){try{trStartMatch(d.k)}catch(e){toast("Deu um erro ao começar o truco — tenta de novo.");if(window.console)console.error(e)}}else toast("Só o anfitrião/juiz começa o truco.");break;
     case "trucoPlay":trPlay(pid,Number(d.i));break;
     case "trucoCall":trCall(pid,d.k);break;
     case "trucoAccept":trRespond(pid,true);break;
@@ -2448,8 +2448,13 @@ function trFlorVal(hand){
 }
 function trTeam(t,pid){return t.seats.indexOf(pid)%2}
 function ensureTruco(){
-  if(!H.truco)H.truco={seats:[],resting:null,scores:[0,0],dealer:0,hand:null,over:false,log:[]};
-  return H.truco;
+  if(!H.truco||typeof H.truco!=="object")H.truco={seats:[],resting:null,scores:[0,0],dealer:0,hand:null,over:false,log:[]};
+  const t=H.truco;
+  if(!Array.isArray(t.seats))t.seats=[];
+  if(!Array.isArray(t.scores)||t.scores.length<2)t.scores=[0,0];
+  if(!Array.isArray(t.log))t.log=[];
+  if(t.dealer==null)t.dealer=0;
+  return t;
 }
 function trLog(t,msg){t.log.push(msg);if(t.log.length>14)t.log.shift()}
 function trStartMatch(mode){
