@@ -1195,11 +1195,15 @@ function projectPublic(){
   }
   return {code:H.code,night:H.night,judge:!!H.judge,paused:!!H.paused,phase:H.phase,game:H.game,celebrate:H.celebrate,seq:H.seq,
     players:H.players.map(p=>({id:p.id,name:p.name,bot:!!p.bot,score:p.score,online:!!p.online,isHost:p.id===H.hostId})),
-    cacheta:projectCacheta(),
+    cacheta:projectCacheta(),truco:projectTruco(),
     round:pr};
 }
 function projectPrivate(pid){
   const r=H.round;const out={secret:null,my:{},notice:null};
+  if(H.truco&&H.truco.hand&&H.truco.seats.includes(pid)){
+    out.trucoCards=H.truco.hand.hands[pid].slice();
+    out.trucoFlor=trFlorVal(H.truco.hand.hands[pid])>0&&!H.truco.hand.florDone&&!H.truco.hand.tricks.length;
+  }
   if(!r)return out;
   if(r.notice&&r.notice[pid])out.notice=r.notice[pid];
   if(r.game==="mimica"&&r.performer===pid&&(r.phase==="mimica_ready"||r.phase==="mimica_play"))
@@ -1208,6 +1212,10 @@ function projectPrivate(pid){
     out.secret={cat:r.forca&&r.forca.catCards?r.forca.catCards[pid]:r.card.cat,forcaCard:true};
   if(r.game==="impostor"&&r.participants.includes(pid)&&["card","talk","vote"].includes(r.phase))
     out.secret=(r.impostor===pid)?{impostor:true,cat:r.card.cat}:{word:r.card.text,cat:r.card.cat};
+  if(H.truco&&H.truco.hand&&H.truco.seats.includes(pid)){
+    out.trucoCards=H.truco.hand.hands[pid].slice();
+    out.trucoFlor=trFlorVal(H.truco.hand.hands[pid])>0&&!H.truco.hand.florDone&&!H.truco.hand.tricks.length;
+  }
   out.my={
     voted:!!(r.votes&&r.votes[pid]),voteTarget:r.votes?r.votes[pid]||null:null,
     choice:r.choices?r.choices[pid]||null:null,
@@ -1627,6 +1635,13 @@ function handleAction(pid,act,d){
       }
       break;
     case "forcaLetter":forcaLetter(pid,d.letter);break;
+    case "trucoStart":if(isHost)trStartMatch();break;
+    case "trucoPlay":trPlay(pid,Number(d.i));break;
+    case "trucoCall":trCall(pid,d.k);break;
+    case "trucoAccept":trRespond(pid,true);break;
+    case "trucoRun":trRespond(pid,false);break;
+    case "trucoRaise":trRaise(pid);break;
+    case "trucoNext":trNextHand(pid);break;
     case "forcaGuess":forcaGuessWord(pid,d.text);break;
     case "endDefense":
       if(r&&r.game==="tribunal"&&r.phase==="defense"&&(pid===r.defendant||isHost)){
@@ -1682,7 +1697,20 @@ function botAction(botId){
     return handleAction(botId,"endDefense");
 }
 function scheduleBots(){
-  if(role!=="host"||!H||!H.round||H.paused)return;
+  if(role!=="host"||!H||H.paused)return;
+  if(H.truco&&H.truco.hand&&!H.truco.over&&!H.truco.hand.over){
+    for(const pid of H.truco.seats){
+      const p=playerById(H.players,pid);
+      if(!p||!p.bot)continue;
+      const h=H.truco.hand;
+      const key="truco:"+pid+":"+h.turn+":"+h.trick.length+":"+h.tricks.length+":"+
+        (h.pending?h.pending.kind+h.pending.level+h.pending.team:"-")+":"+H.truco.scores.join("-");
+      if(botScheduled.has(key))continue;
+      botScheduled.add(key);
+      setTimeout(()=>{if(H&&H.truco)botTruco(pid)},1000+Math.random()*2000);
+    }
+  }
+  if(!H.round)return;
   const r=H.round;
   for(const pid of r.participants){
     const p=playerById(H.players,pid);
@@ -2065,7 +2093,7 @@ function waitingList(doneIds,label){
 /* ================= cacheta: aba do placar (baralho real) =================
    Anfitrião edita; cada jogador vê a aba personalizada somente leitura,
    sincronizada pela projeção pública (pub.cacheta). */
-let showPool=false,pool=null,poolRec=null;
+let showTruco=false,showPool=false,pool=null,poolRec=null;
 let showCacheta=false,confirmCachetaReset=false,confirmCachetaFinish=false;
 let cachetaSel=[]; // ordem de classificação sendo montada pelo anfitrião
 function cachetaRankingHTML(c){
@@ -2381,6 +2409,322 @@ function poolHTML(){
 }
 
 
+/* ===== Truco Espanhol (gaúcho) 2x2 — regras completas =====
+   Baralho espanhol 40 cartas, manilhas fixas, envido, flor,
+   truco/retruco/vale quatro, partida de 24 (malas/buenas). */
+const TR_SUITS=[["espadas","⚔️"],["paus","🌳"],["copas","🏆"],["ouros","🪙"]];
+const TR_RANKS=[1,2,3,4,5,6,7,10,11,12];
+function trStrength(c){
+  const [r,s]=c;
+  if(r===1&&s==="espadas")return 14; if(r===1&&s==="paus")return 13;
+  if(r===7&&s==="espadas")return 12; if(r===7&&s==="ouros")return 11;
+  if(r===3)return 10; if(r===2)return 9;
+  if(r===1)return 8; if(r===12)return 7; if(r===11)return 6; if(r===10)return 5;
+  if(r===7)return 4; if(r===6)return 3; if(r===5)return 2; return 1;
+}
+function trName(c){
+  const fig={1:"Ás",10:"Sota",11:"Cavalo",12:"Rei"};
+  const nick=(c[0]===1&&c[1]==="espadas")?" · Espadão":(c[0]===1&&c[1]==="paus")?" · Bastião":
+    (c[0]===7&&c[1]==="espadas")?" · Manilha de espada":(c[0]===7&&c[1]==="ouros")?" · Sete belo":"";
+  return (fig[c[0]]||c[0])+" de "+c[1]+nick;
+}
+function trEnvidoVal(hand){
+  let best=0;
+  for(const [suit] of TR_SUITS){
+    const cs=hand.filter(c=>c[1]===suit).map(c=>c[0]>=10?0:c[0]).sort((a,b)=>b-a);
+    if(cs.length>=2)best=Math.max(best,20+cs[0]+cs[1]);
+    else if(cs.length===1)best=Math.max(best,cs[0]);
+  }
+  return best;
+}
+function trFlorVal(hand){
+  if(hand.length===3&&hand.every(c=>c[1]===hand[0][1]))
+    return 20+hand.reduce((a,c)=>a+(c[0]>=10?0:c[0]),0);
+  return 0;
+}
+function trTeam(t,pid){return t.seats.indexOf(pid)%2}
+function ensureTruco(){
+  if(!H.truco)H.truco={seats:[],resting:null,scores:[0,0],dealer:0,hand:null,over:false,log:[]};
+  return H.truco;
+}
+function trLog(t,msg){t.log.push(msg);if(t.log.length>14)t.log.shift()}
+function trStartMatch(){
+  const t=ensureTruco();
+  const avail=H.players.filter(p=>p.bot||p.online||(!H.judge&&p.id===H.hostId));
+  if(avail.length<4){toast("Truco precisa de 4 jogadores na mesa (2 contra 2).");return false}
+  t.seats=avail.slice(0,4).map(p=>p.id);
+  t.resting=avail[4]?avail[4].id:null;
+  t.scores=[0,0];t.dealer=Math.floor(Math.random()*4);t.over=false;t.log=[];
+  trLog(t,"Partida de truco espanhol: "+nameOf(t.seats[0])+" e "+nameOf(t.seats[2])+
+    " contra "+nameOf(t.seats[1])+" e "+nameOf(t.seats[3])+". Até 24 pontos!");
+  trDeal(t);return true;
+}
+function trDeal(t){
+  const deck=shuffle(TR_SUITS.flatMap(([s])=>TR_RANKS.map(r=>[r,s])));
+  const hands={};t.seats.forEach((pid,i)=>hands[pid]=deck.slice(i*3,i*3+3));
+  const mano=t.seats[(t.dealer+1)%4];
+  t.hand={hands,mano,turn:mano,trick:[],tricks:[],stake:1,trucoLevel:0,
+    pending:null,envidoDone:false,florDone:false,florDeclared:{},
+    envidoStake:0,lastCaller:null,over:false,result:null};
+  trLog(t,"Nova mão. "+nameOf(mano)+" é o mão e começa.");
+}
+function trFalta(t){return Math.max(1,24-Math.max(t.scores[0],t.scores[1]))}
+function trAward(t,team,pts,why){
+  t.scores[team]+=pts;
+  trLog(t,why+" +"+pts+" pra dupla "+(team===0?"A":"B")+" ("+t.scores[0]+" x "+t.scores[1]+").");
+  if(t.scores[team]>=24&&!t.over){
+    t.over=true;
+    const winners=t.seats.filter((_,i)=>i%2===team);
+    winners.forEach(pid=>{const p=playerById(H.players,pid);if(p)p.score+=5});
+    trLog(t,"🏆 Dupla "+(team===0?"A":"B")+" venceu a partida! +5 no placar geral pra cada um.");
+  }
+}
+function trEndHand(t,team,why){
+  const h=t.hand;h.over=true;
+  trAward(t,team,h.stake,why);
+  h.result=why;
+}
+function trNextTurn(t){
+  const h=t.hand;const i=t.seats.indexOf(h.turn);
+  h.turn=t.seats[(i+1)%4];
+}
+function trCall(pid,kind){
+  const t=ensureTruco(),h=t.hand;
+  if(!h||h.over||t.over||h.pending)return;
+  if(!t.seats.includes(pid))return;
+  const team=trTeam(t,pid);
+  if(kind==="flor"){
+    if(h.tricks.length||h.florDone)return;
+    if(!trFlorVal(h.hands[pid]))return;
+    h.florDeclared[pid]=trFlorVal(h.hands[pid]);
+    h.pending={kind:"flor",from:pid,team,stake:3,prev:0,level:1};
+    trLog(t,nameOf(pid)+" cantou FLOR! 🌸");return;
+  }
+  if(h.turn!==pid)return;
+  if(kind==="envido"||kind==="realenvido"||kind==="faltaenvido"){
+    if(h.tricks.length||h.envidoDone||h.florDone)return;
+    const stake=kind==="envido"?2:kind==="realenvido"?3:trFalta(t);
+    h.pending={kind:"envido",from:pid,team,stake,prev:0,level:kind==="envido"?1:kind==="realenvido"?2:3};
+    trLog(t,nameOf(pid)+" cantou "+(kind==="envido"?"ENVIDO":kind==="realenvido"?"REAL ENVIDO":"FALTA ENVIDO")+"!");return;
+  }
+  if(kind==="truco"){
+    if(h.envidoDone===false&&h.tricks.length===0&&h.trick.length===0){
+      // envido/flor têm prioridade na primeira vaza: truco só depois de jogar carta ou resolver envido
+    }
+    if(h.trucoLevel>=3)return;
+    const names=["TRUCO","RETRUCO","VALE QUATRO"];
+    h.pending={kind:"truco",from:pid,team,stake:h.trucoLevel+2,prev:h.stake,level:h.trucoLevel+1};
+    trLog(t,nameOf(pid)+" cantou "+names[h.trucoLevel]+"! 🃏");return;
+  }
+}
+function trRaise(pid){
+  const t=ensureTruco(),h=t.hand,p=h&&h.pending;
+  if(!p||trTeam(t,pid)===p.team)return;
+  if(p.kind==="envido"){
+    if(p.level===1){p.stake+=2;p.level=2;p.from=pid;p.team=trTeam(t,pid);trLog(t,nameOf(pid)+" aumentou: ENVIDO ENVIDO!")}
+    else if(p.level===2){p.stake+=3;p.level=3;p.from=pid;p.team=trTeam(t,pid);trLog(t,nameOf(pid)+" aumentou: REAL ENVIDO!")}
+    else if(p.level===3){p.prev=p.stake;p.stake=trFalta(t);p.level=4;p.from=pid;p.team=trTeam(t,pid);trLog(t,nameOf(pid)+" aumentou: FALTA ENVIDO!")}
+    return;
+  }
+  if(p.kind==="flor"){
+    if(p.level===1){
+      if(!trFlorVal(h.hands[pid]))return;
+      h.florDeclared[pid]=trFlorVal(h.hands[pid]);
+      p.prev=p.stake;p.stake=6;p.level=2;p.from=pid;p.team=trTeam(t,pid);
+      trLog(t,nameOf(pid)+" respondeu CONTRAFLOR! 🌸🌸");
+    }else if(p.level===2){
+      p.prev=p.stake;p.stake=trFalta(t);p.level=3;p.from=pid;p.team=trTeam(t,pid);
+      trLog(t,nameOf(pid)+" respondeu CONTRAFLOR AL RESTO!");
+    }
+    return;
+  }
+  if(p.kind==="truco"&&p.level<3){
+    const names=["","RETRUCO","VALE QUATRO"];
+    p.prev=p.stake;p.stake=p.level+2;p.level++;p.from=pid;p.team=trTeam(t,pid);
+    trLog(t,nameOf(pid)+" aumentou: "+names[p.level-1]+"!");
+  }
+}
+function trRespond(pid,accept){
+  const t=ensureTruco(),h=t.hand,p=h&&h.pending;
+  if(!p||trTeam(t,pid)===p.team)return;
+  const other=1-p.team;
+  if(!accept){
+    trLog(t,nameOf(pid)+" correu.");
+    if(p.kind==="truco"){h.pending=null;trEndHand(t,p.team,"Correram do truco.");return}
+    const pts=p.prev||1;
+    if(p.kind==="envido"){h.envidoDone=true;h.pending=null;trAward(t,p.team,pts,"Envido não aceito.")}
+    if(p.kind==="flor"){h.florDone=true;h.envidoDone=true;h.pending=null;trAward(t,p.team,pts,"Flor não aceita.")}
+    return;
+  }
+  trLog(t,nameOf(pid)+" aceitou: quero!");
+  if(p.kind==="truco"){h.stake=p.stake;h.trucoLevel=p.level;h.pending=null;return}
+  if(p.kind==="envido"){
+    h.envidoDone=true;h.pending=null;
+    const vals=t.seats.map(id=>trEnvidoVal(h.hands[id]));
+    const best=[Math.max(vals[0],vals[2]),Math.max(vals[1],vals[3])];
+    let win;
+    if(best[0]===best[1])win=trTeam(t,h.mano);else win=best[0]>best[1]?0:1;
+    trLog(t,"Envido: dupla A "+best[0]+" x dupla B "+best[1]+(best[0]===best[1]?" (empate: mão leva)":"")+".");
+    trAward(t,win,p.stake,"Envido da dupla "+(win===0?"A":"B")+".");
+    return;
+  }
+  if(p.kind==="flor"){
+    h.florDone=true;h.envidoDone=true;h.pending=null;
+    const vals=t.seats.map(id=>trFlorVal(h.hands[id]));
+    const best=[Math.max(vals[0],vals[2]),Math.max(vals[1],vals[3])];
+    let win;
+    if(best[0]===best[1])win=trTeam(t,h.mano);else win=best[0]>best[1]?0:1;
+    trLog(t,"Flor: dupla A "+best[0]+" x dupla B "+best[1]+".");
+    trAward(t,win,p.stake,"Flor da dupla "+(win===0?"A":"B")+".");
+  }
+}
+function trPlay(pid,idx){
+  const t=ensureTruco(),h=t.hand;
+  if(!h||h.over||t.over||h.pending||h.turn!==pid)return;
+  const hand=h.hands[pid];if(!hand||idx<0||idx>=hand.length)return;
+  const card=hand.splice(idx,1)[0];
+  h.trick.push({pid,card});
+  trLog(t,nameOf(pid)+" jogou "+trName(card)+".");
+  if(h.trick.length<4){trNextTurn(t);return}
+  // fecha a vaza
+  const strengths=h.trick.map(x=>trStrength(x.card));
+  const max=Math.max(...strengths);
+  const winners=h.trick.filter(x=>trStrength(x.card)===max);
+  const teams=[...new Set(winners.map(x=>trTeam(t,x.pid)))];
+  let trickWin=null;
+  if(teams.length===1)trickWin=teams[0];
+  h.tricks.push(trickWin);
+  const done=h.tricks.length;
+  const wins=[0,1].map(tm=>h.tricks.filter(x=>x===tm).length);
+  let handWin=null;
+  if(wins[0]===2)handWin=0;else if(wins[1]===2)handWin=1;
+  else if(done===2){
+    if(h.tricks[0]===null&&h.tricks[1]!==null)handWin=h.tricks[1];
+    else if(h.tricks[0]!==null&&h.tricks[1]===null)handWin=h.tricks[0];
+  }else if(done===3){
+    if(h.tricks[2]!==null)handWin=h.tricks[2];
+    else if(h.tricks[0]!==null)handWin=h.tricks[0];
+    else handWin=trTeam(t,h.mano);
+  }
+  const leader=winners[0].pid;
+  h.trick=[];
+  if(handWin!==null){trEndHand(t,handWin,"Dupla "+(handWin===0?"A":"B")+" levou a mão.");return}
+  trLog(t,trickWin===null?"Vaza empatada (parda)!":"Dupla "+(trickWin===0?"A":"B")+" levou a vaza.");
+  h.turn=leader;
+}
+function trNextHand(pid){
+  const t=ensureTruco();
+  if(t.over)return;
+  if(t.resting){
+    // quem descansou entra no lugar de quem deu as cartas; roda a mesa
+    const out=t.seats[t.dealer];
+    t.seats[t.dealer]=t.resting;t.resting=out;
+  }
+  t.dealer=(t.dealer+1)%4;
+  trDeal(t);
+}
+function projectTruco(){
+  const t=H.truco;if(!t||!t.seats.length)return null;
+  const h=t.hand;
+  return {seats:t.seats,resting:t.resting,scores:t.scores,over:t.over,log:t.log,
+    hand:h?{mano:h.mano,turn:h.turn,trick:h.trick,tricks:h.tricks,stake:h.stake,
+      trucoLevel:h.trucoLevel,pending:h.pending,envidoDone:h.envidoDone,florDone:h.florDone,
+      over:h.over,result:h.result,
+      cardsLeft:Object.fromEntries(t.seats.map(id=>[id,h.hands[id].length]))}:null};
+}
+function trucoHTML(){
+  const t=pub.truco,isHost=role==="host";
+  let h='<div class="hero"><h1>🃏 Truco Espanhol</h1><p>2 contra 2, baralho espanhol, envido, flor e truco. Partida de 24 pontos.</p></div>';
+  if(!t){
+    h+='<div class="card center"><p class="muted">Nenhuma partida de truco ainda.</p>'+
+      (isHost?'<div class="mt"><button class="btn mint" data-act="trucoStart">🃏 Começar partida (2x2)</button></div>'+
+      '<p class="hint mt">Entram os 4 primeiros da mesa; se tiver um quinto, ele descansa e gira a cada mão.</p>'
+      :'<p class="hint">O anfitrião/juiz começa a partida.</p>')+'</div>';
+    return h;
+  }
+  const nm=id=>{const p=pub.players.find(x=>x.id===id);return p?p.name:"?"};
+  const malas=s=>s<12?s+" malas":(s-12)+" buenas";
+  h+='<div class="card"><div class="row" style="gap:10px">'+
+    '<div style="flex:1;text-align:center"><div class="kicker">Dupla A</div><h2>'+esc(nm(t.seats[0]))+' + '+esc(nm(t.seats[2]))+'</h2>'+
+    '<div style="font-size:2.2rem;font-weight:800">'+t.scores[0]+'</div><p class="muted">'+malas(t.scores[0])+'</p></div>'+
+    '<div style="flex:1;text-align:center"><div class="kicker">Dupla B</div><h2>'+esc(nm(t.seats[1]))+' + '+esc(nm(t.seats[3]))+'</h2>'+
+    '<div style="font-size:2.2rem;font-weight:800">'+t.scores[1]+'</div><p class="muted">'+malas(t.scores[1])+'</p></div></div>'+
+    (t.resting?'<p class="hint center mt">Descansando nesta mão: '+esc(nm(t.resting))+' (gira na próxima)</p>':"")+'</div>';
+  const hd=t.hand;
+  if(t.over){
+    h+='<div class="card center"><h2>🏆 Fim de partida!</h2><p>'+t.scores[0]+' x '+t.scores[1]+'</p>'+
+      (isHost?'<div class="mt"><button class="btn mint" data-act="trucoStart">Nova partida</button></div>':"")+'</div>';
+  }else if(hd){
+    h+='<div class="card"><p class="muted">Mão valendo <b>'+hd.stake+'</b> · vazas: '+
+      hd.tricks.map(x=>x===null?"parda":"dupla "+(x===0?"A":"B")).join(" · ")+
+      (hd.over?"":" · vez de <b>"+esc(nm(hd.turn))+"</b>")+'</p>';
+    if(hd.trick.length)h+='<div class="players">'+hd.trick.map(x=>
+      '<div class="player"><span class="nm">'+esc(nm(x.pid))+'</span><span class="score">'+esc(trName(x.card))+'</span></div>').join("")+'</div>';
+    h+='</div>';
+    const myCards=(priv&&priv.trucoCards)||[];
+    const iPlay=t.seats.includes(myId);
+    if(iPlay&&!hd.over){
+      h+='<div class="card"><h2>Suas cartas</h2><div class="choices">'+
+        myCards.map((c,i)=>'<button class="choice" data-act="trucoPlay" data-i="'+i+'"'+
+          (hd.turn===myId&&!hd.pending?"":" disabled")+'>'+esc(trName(c))+'</button>').join("")+'</div>';
+      const p=hd.pending;
+      if(p&&trTeam({seats:t.seats},myId)!==p.team){
+        h+='<div class="banner"><h2>'+esc(nm(p.from))+' cantou '+
+          (p.kind==="truco"?["","TRUCO","RETRUCO","VALE QUATRO"][p.level]:
+           p.kind==="envido"?"ENVIDO":"FLOR")+'!</h2>'+
+          '<div class="row mt" style="gap:8px"><button class="btn mint" data-act="trucoAccept">Quero!</button>'+
+          '<button class="btn coral" data-act="trucoRun">Corro</button>'+
+          '<button class="btn" data-act="trucoRaise">Aumentar</button></div></div>';
+      }else if(!p&&hd.turn===myId){
+        h+='<div class="row mt" style="gap:8px;flex-wrap:wrap">'+
+          (!hd.tricks.length&&!hd.envidoDone&&!hd.florDone?
+            '<button class="btn" data-act="trucoCall" data-k="envido">Envido</button>'+
+            '<button class="btn" data-act="trucoCall" data-k="realenvido">Real envido</button>'+
+            '<button class="btn" data-act="trucoCall" data-k="faltaenvido">Falta envido</button>':"")+
+          (hd.trucoLevel<3?'<button class="btn coral" data-act="trucoCall" data-k="truco">'+
+            ["TRUCO!","RETRUCO!","VALE QUATRO!"][hd.trucoLevel]+'</button>':"")+'</div>';
+      }
+      if(!hd.tricks.length&&!hd.florDone&&priv.trucoFlor)
+        h+='<div class="mt"><button class="btn mint" data-act="trucoCall" data-k="flor">🌸 FLOR!</button></div>';
+      h+='</div>';
+    }
+    if(hd.over)h+='<div class="card center"><h2>'+esc(hd.result||"Mão encerrada")+'</h2>'+
+      '<div class="mt"><button class="btn mint" data-act="trucoNext">Próxima mão →</button></div></div>';
+  }
+  h+='<div class="card"><h2>Registro da mesa</h2>'+t.log.slice().reverse().map(l=>'<p class="muted">'+esc(l)+'</p>').join("")+
+    '<p class="hint mt">Manilhas: Ás de espadas (espadão) · Ás de paus (bastião) · 7 de espadas · 7 de ouros (sete belo). Depois: 3, 2, ases falsos, rei, cavalo, sota, setes falsos, 6, 5, 4.</p></div>';
+  return h;
+}
+function botTruco(botId){
+  const t=H.truco;if(!t||!t.hand||t.over)return false;
+  const h=t.hand;
+  if(h.over)return false;
+  const p=h.pending;
+  if(p&&trTeam(t,botId)!==p.team){
+    const x=Math.random();
+    if(x<.55)handleAction(botId,"trucoAccept");
+    else if(x<.8)handleAction(botId,"trucoRun");
+    else handleAction(botId,"trucoRaise");
+    return true;
+  }
+  if(h.turn!==botId||p)return false;
+  if(!h.tricks.length&&!h.florDone&&trFlorVal(h.hands[botId])&&Math.random()<.9){
+    handleAction(botId,"trucoCall",{k:"flor"});return true;
+  }
+  if(!h.tricks.length&&!h.envidoDone&&trEnvidoVal(h.hands[botId])>=27&&Math.random()<.7){
+    handleAction(botId,"trucoCall",{k:"envido"});return true;
+  }
+  if(h.trucoLevel<3&&Math.random()<.18){
+    handleAction(botId,"trucoCall",{k:"truco"});return true;
+  }
+  const hand=h.hands[botId];
+  let idx=0;
+  hand.forEach((c,i)=>{if(trStrength(c)<trStrength(hand[idx]))idx=i});
+  if(Math.random()<.4)idx=Math.floor(Math.random()*hand.length);
+  handleAction(botId,"trucoPlay",{i:idx});
+  return true;
+}
+
 function cachetaHTML(){
   const c=pub.cacheta;
   const isHost=role==="host";
@@ -2576,6 +2920,9 @@ function lobbyHTML(){
   h+='<button class="game" data-act="openCacheta">'+
     '<span class="ic" style="background:#ffe066">🃏</span><h3>Cacheta</h3>'+
     '<p>Baralho de verdade na mesa. Todo mundo começa com 100 e vai diminuindo; quem ficar com mais pontos no fim da partida pontua no geral.</p></button>';
+  h+='<button class="game" data-act="openTruco">'+
+    '<span class="ic" style="background:#f72585">🇪🇸</span><h3>Truco Espanhol</h3>'+
+    '<p>2 contra 2, cartas no celular: envido, flor, truco, retruco e vale quatro. Partida de 24 pontos.</p></button>';
   if(isHost)h+='<button class="game" data-act="openPool">'+
     '<span class="ic" style="background:#4cc9f0">🏊</span><h3>Jogo da Piscina</h3>'+
     '<p>Só o juiz na mesa, sem celular pra ninguém: ele sorteia categoria e letra, chama um por um e escuta a resposta.</p></button>';
@@ -2982,14 +3329,16 @@ function scoresOverlay(){
 function render(){
   let html;
   const jm=x=>(pub&&pub.judge)?'<div class="judge-main">'+x+"</div>":x;
-  if(showPool&&pub)html=topbar()+poolHTML();
+  if(showTruco&&pub)html=topbar()+trucoHTML()+
+    '<div class="mt"><button class="btn ghost" data-act="closeTruco">← Voltar pros jogos</button></div>';
+  else if(showPool&&pub)html=topbar()+poolHTML();
   else if(showCacheta&&pub&&pub.cacheta)html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+cachetaHTML());
   else if(!role)html=homeHTML();
   else if(!pub)html=topbar()+searchingHTML();
   else if(pub.phase==="lobby")html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+lobbyHTML());
   else html=topbar()+judgeStageHTML()+jm(hostGoneHTML()+pausedHTML()+gameHTML());
   try{document.body.classList.toggle("judge",!!isJudge())}catch(e){}
-  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,showPool,pool&&[pool.cat,pool.letter,pool.turn,pool.heard,pool.micOn,pool.scores,poolMode,pf&&[pf.word,pf.guessed,pf.errors,pf.turn,pf.over],Math.ceil((pool.deadline-now())/1000)],searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice,role==="guest"&&lastStateAt&&now()-lastStateAt>15000]);
+  const sig=JSON.stringify([role,connStatus,pub,priv,showScores,confirmLeave,confirmReset,confirmNew,joinError,secretVisible,showCacheta,cachetaSel,confirmCachetaReset,confirmCachetaFinish,showPool,showTruco,pool&&[pool.cat,pool.letter,pool.turn,pool.heard,pool.micOn,pool.scores,poolMode,pf&&[pf.word,pf.guessed,pf.errors,pf.turn,pf.over],Math.ceil((pool.deadline-now())/1000)],searchAttempt,brokerIdx,hostOnlineN,reclaimOffer,judgeVoice,role==="guest"&&lastStateAt&&now()-lastStateAt>15000]);
   if(sig===lastSig)return;
   lastSig=sig;
   const active=document.activeElement;
@@ -3182,6 +3531,11 @@ document.addEventListener("click",e=>{
       else toast("A cacheta abre dentro da mesa — cria ou entra numa sala primeiro 🃏");
       break;
     case "closeCacheta":showCacheta=false;cachetaSel=[];lastSig="";render();window.scrollTo(0,0);break;
+    case "openTruco":showTruco=true;lastSig="";render();window.scrollTo(0,0);break;
+    case "closeTruco":showTruco=false;lastSig="";render();break;
+    case "trucoStart":case "trucoPlay":case "trucoCall":case "trucoAccept":
+    case "trucoRun":case "trucoRaise":case "trucoNext":
+      act(act,{i:el.dataset.i!=null?Number(el.dataset.i):undefined,k:el.dataset.k});break;
     case "openPool":showPool=true;poolStart();lastSig="";render();window.scrollTo(0,0);break;
     case "closePool":showPool=false;if(poolRec){try{poolRec.stop()}catch(e){}poolRec=null}
       try{speechSynthesis.cancel()}catch(e){}lastSig="";render();window.scrollTo(0,0);break;
@@ -3203,7 +3557,6 @@ document.addEventListener("click",e=>{
     case "pfNewBtn":pfStart();break;
     case "pfLetterBtn":pfLetter(el.dataset.l);break;
     case "pfPassBtn":pfNext("Passou. Próximo jogador!");break;
-    case "spotifyClear":store.del("nf_spotify");drafts.spotify="";lastSig="";render();break;
     case "cachetaPick":
       if(role==="host"&&!cachetaSel.includes(el.dataset.id)){cachetaSel.push(el.dataset.id);lastSig="";render()}
       break;
