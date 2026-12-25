@@ -2127,32 +2127,8 @@ function cachetaLaunchedHTML(c){
 const POOL_CATS=["Animal","Comida","Marca","Lugar","Profissão","Objeto","Fruta","Cor","Esporte","Filme","Música","País","Cidade","Nome de pessoa","Coisa de piscina","Coisa de praia","Eletrodoméstico","Parte do corpo"];
 const POOL_LETTERS="ABCDEFGHILMNOPQRSTUV";
 
-/* ===== Juiz sobrepõe a música: pausa o Spotify enquanto fala ===== */
-let spotifyCtl=null,spotifyWasPlaying=false;
-window.onSpotifyIframeApiReady=api=>{
-  const el=document.getElementById("spotify-embed");
-  const link=store.get("nf_spotify")||"";
-  const m=link.match(/(playlist|album|track|artist|episode|show)[\/:]([A-Za-z0-9]{10,})/);
-  if(!el||!m)return;
-  api.createController(el,{uri:"spotify:"+m[1]+":"+m[2],width:"100%",height:152},ctl=>{
-    spotifyCtl=ctl;
-    ctl.addListener("playback_update",e=>{spotifyWasPlaying=!e.data.isPaused});
-  });
-};
-(function loadSpotifyApi(){
-  const sc=document.createElement("script");
-  sc.src="https://open.spotify.com/embed/iframe-api/v1";sc.async=true;
-  document.head.appendChild(sc);
-})();
-let duckCount=0;
 function duckMusic(on){
   try{if(navigator.audioSession)navigator.audioSession.type=on?"transient":"playback"}catch(e){}
-  if(!spotifyCtl)return;
-  try{
-    if(on){duckCount++;if(spotifyWasPlaying)spotifyCtl.pause()}
-    else{duckCount=Math.max(0,duckCount-1);
-      if(duckCount===0&&spotifyWasPlaying)setTimeout(()=>{try{spotifyCtl.play()}catch(e){}},250)}
-  }catch(e){}
 }
 
 try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices()}catch(e){}
@@ -2405,7 +2381,6 @@ function poolHTML(){
       '<div class="player"'+(cur&&pl.id===cur.id?' style="outline:2px solid var(--amber,#ffb340)"':"")+'>'+
       avatar(pl.name)+'<span class="nm">'+esc(pl.name)+(cur&&pl.id===cur.id?" 🎤":"")+'</span>'+
       '<span class="score">'+(pool.scores[pl.id]||0)+'</span></div>').join("")+'</div></div>';
-  h+=spotifyHTML();
   h+='<button class="btn ghost" data-act="closePool">← Voltar pros jogos</button>';
   return h;
 }
@@ -2624,7 +2599,6 @@ function lobbyHTML(){
     h+='<p class="hint mt center">Precisa de pelo menos 3 jogadores pra começar (o ideal são 5). '+
        'Chama a família ou adiciona jogadores de teste.</p>';
   if(!isHost)h+='<p class="hint mt center">Esperando o anfitrião escolher o jogo…</p>';
-  if(isHost)h+=spotifyHTML();
   if(isHost){
     h+='<div class="hostbar"><span class="lbl">Comandos do '+(pub.judge?"juiz":"anfitrião")+'</span>'+
       '<div class="row"><button class="btn ghost small" data-act="pauseNight">⏸ Pausar a noite (salva tudo)</button>'+
