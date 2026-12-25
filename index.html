@@ -979,6 +979,8 @@ const BOT_FRASES=[
 const GAMES={
   forca:{nome:"Forca da Família",desc:"Cartas de categoria pra todo mundo, palavra difícil no telão. Quem fechar a palavra ganha 1 ponto.",cor:"#7ee081",unlock:1,
     icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#0a2e12" stroke-width="2" stroke-linecap="round"><path d="M5 21h14M8 21V4h9M17 4v4"/><circle cx="17" cy="11" r="3"/></svg>'},
+  mimica:{nome:"Mímica",desc:"Um faz a mímica, o resto grita palpite. Categoria e dica do juiz no telão.",cor:"#ffd93d",unlock:1,
+    icon:'🎭'},
   impostor:{nome:"O Impostor",desc:"Todo mundo recebe a carta da categoria; um recebe só IMPOSTOR + categoria. Blefa ou cai.",cor:"#ff6b6b",unlock:1,
     icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#33060a" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>'}
 
@@ -2232,7 +2234,7 @@ function lobbyHTML(){
   if(isHost){
     h+='<div class="nights">'+[1,2,3,4].map(n=>'<button data-act="setNight" data-n="'+n+'" class="'+
       (pub.night===n?"sel":"")+'">Noite '+n+"</button>").join("")+"</div>"+
-      '<p class="hint mt">Avança a noite quando virar o dia. Forca, Impostor e Cacheta — os três da casa.</p>';
+      '<p class="hint mt">Avança a noite quando virar o dia. Forca, Mímica, Impostor e Cacheta — os da casa.</p>';
   }else{
     h+='<p>Estamos na Noite '+pub.night+". O anfitrião avança quando virar o dia.</p>";
   }
