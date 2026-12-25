@@ -1726,12 +1726,20 @@ function brokerOrder(){
 }
 let wakeLock=null;
 async function keepAwake(){
-  try{if(role==="host"&&navigator.wakeLock&&!wakeLock){
+  try{if(role&&navigator.wakeLock&&!wakeLock){
     wakeLock=await navigator.wakeLock.request("screen");
     wakeLock.addEventListener("release",()=>{wakeLock=null});
   }}catch(e){}
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)keepAwake()});
+function reconnectNow(){
+  if(!role)return;
+  keepAwake();
+  if(role==="host"){hostLoop(++connGen);publishAll()}
+  else if(role==="guest"){lastStateAt=0;guestLoop(++connGen)}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)reconnectNow()});
+window.addEventListener("online",reconnectNow);
+window.addEventListener("pageshow",e=>{if(e.persisted)reconnectNow()});
 /* Anfitrião conectado em TODOS os brokers ao mesmo tempo: cada convidado
    entra pelo broker que funcionar no aparelho dele e sempre acha a mesa,
    sem depender de todo mundo cair no mesmo servidor reserva. */
@@ -1798,7 +1806,7 @@ async function guestLoop(gen){
       const before=lastStateAt;
       m.publish(baseTopic()+"/host",JSON.stringify({t:"join",pid:myId,name:myName,forceNew:joinForceNew}));
       const t0=now();
-      while(gen===connGen&&!isClosed&&lastStateAt===before&&now()-t0<5000)await sleep(250);
+      while(gen===connGen&&!isClosed&&lastStateAt===before&&now()-t0<3000)await sleep(200);
       if(gen!==connGen){m.close();return}
       if(lastStateAt!==before){
         store.set("nf_broker",idx);
@@ -1852,7 +1860,7 @@ function startGuest(code,name,pid){
   role="guest";roomCode=code;myName=name;myId=pid;
   pub=null;priv=null;lastStateAt=0;searchAttempt=0;brokerIdx=null;
   store.set("nf_session",{role:"guest",code,name,pid});
-  connStatus="searching";render();
+  connStatus="searching";render();keepAwake();
   guestLoop(++connGen);
 }
 function leaveSession(){
@@ -2301,6 +2309,8 @@ function hostBarHTML(){
   return h;
 }
 function hostGoneHTML(){
+  if(role==="guest"&&pub&&connStatus==="searching")
+    return '<div class="banner"><h2>🔄 Reconectando na mesa…</h2><p>Sua cadeira, pontos e carta estão guardados. Segura aí que já volta.</p></div>';
   if(role!=="guest"||!pub||!lastStateAt)return "";
   if(now()-lastStateAt<15000)return "";
   return '<div class="banner"><h2>⚠️ O '+(pub.judge?"juiz":"anfitrião")+' caiu da mesa</h2>'+
