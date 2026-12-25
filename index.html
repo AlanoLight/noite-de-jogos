@@ -977,22 +977,11 @@ const BOT_FRASES=[
 "…porque eu sou desses.","…e ainda sobra pra contar história."
 ];
 const GAMES={
-  mimica:{nome:"Mímica",desc:"A palavra aparece só no celular de quem vai mimicar. 75 segundos no relógio.",cor:"#ffb340",unlock:1,
-    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#2a1600" stroke-width="2" stroke-linecap="round"><path d="M4 20c6 0 16-4 16-14V4H14C7 4 4 9 4 14z"/><circle cx="15" cy="9" r="1.4" fill="#2a1600"/></svg>'},
-  provavel:{nome:"Quem é mais provável?",desc:"Todo mundo vota pelo celular. O resultado aparece de uma vez.",cor:"#5ec8e6",unlock:1,
-    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#062a38" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="#062a38"/></svg>'},
-  eununca:{nome:"Eu nunca",desc:"Já fiz, nunca fiz ou passar — sem levantar a mão, o placar entrega.",cor:"#3ddc97",unlock:1,
-    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#04301d" stroke-width="2" stroke-linecap="round"><path d="M7 21v-8a2 2 0 0 1 4 0V5a2 2 0 0 1 4 0v6a2 2 0 0 1 4 0v4c0 4-3 6-7 6S7 21 7 21z"/></svg>'},
-  escreveu:{nome:"Quem escreveu isso?",desc:"Todo mundo digita, as respostas vêm anônimas na mesma fonte. Adivinha o autor.",cor:"#ff7ac3",unlock:1,
-    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#3d0a26" stroke-width="2" stroke-linecap="round"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg>'},
-  impostor:{nome:"O Impostor",desc:"Quatro recebem a palavra secreta. Um recebe só: IMPOSTOR. Blefa ou cai.",cor:"#ff6b6b",unlock:1,
-    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#33060a" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>'},
   forca:{nome:"Forca da Família",desc:"Cartas de categoria pra todo mundo, palavra difícil no telão. Quem fechar a palavra ganha 1 ponto.",cor:"#7ee081",unlock:1,
     icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#0a2e12" stroke-width="2" stroke-linecap="round"><path d="M5 21h14M8 21V4h9M17 4v4"/><circle cx="17" cy="11" r="3"/></svg>'},
-  frase:{nome:"Complete a frase",desc:"Todo mundo completa, vota na mais engraçada e o autor aparece no fim.",cor:"#c39bff",unlock:2,
-    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#2a1450" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15l4 4m0-4l-4 4"/></svg>'},
-  tribunal:{nome:"Tribunal da Família",desc:"Um réu, uma acusação absurda, defesa no relógio e veredito da mesa.",cor:"#ffe066",unlock:3,
-    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#3a2c00" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M5 21h14M12 6v12"/><path d="M12 6L6 6m6 0h6"/><path d="M3 12l3-6 3 6a3.5 3.5 0 0 1-6 0zM15 12l3-6 3 6a3.5 3.5 0 0 1-6 0z"/></svg>'}
+  impostor:{nome:"O Impostor",desc:"Todo mundo recebe a carta da categoria; um recebe só IMPOSTOR + categoria. Blefa ou cai.",cor:"#ff6b6b",unlock:1,
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="#33060a" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>'}
+
 };
 const BOBAGEM_RATIO={1:.25,2:.4,3:.55,4:.7};
 /* Dica besta do telão no Impostor: só pela categoria, vaga de propósito —
@@ -1063,8 +1052,9 @@ const nameOf=id=>{const p=playerById(pub?pub.players:(H?H.players:[]),id);return
    jogador. Sem limite de pontos; ranking do maior pro menor. Pontos por
    classificação de cada rodada e pontos no ranking geral ao encerrar são
    configuráveis (a mesa escolhe junto na hora do jogo). */
-const CACHETA_POINTS_DEFAULT=[100,90,85,82,80,78,76,74];
-const CACHETA_GENERAL_DEFAULT=[5,3,2,1,0,0,0,0];
+const CACHETA_START=100;
+const CACHETA_POINTS_DEFAULT=[0,10,15,18,20,22,24,26]; // quanto PERDE por posição na rodada
+const CACHETA_GENERAL_DEFAULT=[5,3,2,0,0,0,0,0]; // só 1º, 2º e 3º pontuam no geral
 function defaultCacheta(){
   return {pointsByPlace:CACHETA_POINTS_DEFAULT.slice(),
     generalPoints:CACHETA_GENERAL_DEFAULT.slice(),
@@ -1082,23 +1072,31 @@ function ensureCacheta(){
   if(!H.cacheta||typeof H.cacheta!=="object")H.cacheta=defaultCacheta();
   const c=H.cacheta;
   c.pointsByPlace=normCachetaTable(c.pointsByPlace,CACHETA_POINTS_DEFAULT);
+  if(c.pointsByPlace.some(v=>v>50))c.pointsByPlace=c.pointsByPlace.map(v=>Math.max(0,100-v));
   c.generalPoints=normCachetaTable(c.generalPoints,CACHETA_GENERAL_DEFAULT);
+  if(c.generalPoints[3]===1&&c.generalPoints[0]===5)c.generalPoints[3]=0;
   if(!Array.isArray(c.rounds))c.rounds=[];
   c.rounds=c.rounds.filter(r=>r&&Array.isArray(r.placements)).map(r=>({
     placements:r.placements.slice(),
-    points:Array.isArray(r.points)?r.points.slice()
-      :r.placements.map((id,i)=>c.pointsByPlace[i]!=null?c.pointsByPlace[i]:0)}));
+    points:(Array.isArray(r.points)?r.points.slice()
+      :r.placements.map((id,i)=>c.pointsByPlace[i]!=null?c.pointsByPlace[i]:0))
+      .map(v=>v>50?Math.max(0,100-v):v)}));
   c.finished=!!c.finished;
   if(!c.launched||typeof c.launched!=="object")c.launched=null;
   return c;
 }
 function cachetaTotalsOf(c,players){
   const totals={};
-  (players||[]).forEach(pl=>totals[pl.id]=0);
+  (players||[]).forEach(pl=>totals[pl.id]=CACHETA_START);
   c.rounds.forEach(r=>r.placements.forEach((id,i)=>{
-    if(id in totals)totals[id]+=(r.points[i]||0);
+    if(id in totals)totals[id]-=(r.points[i]||0);
   }));
   return totals;
+}
+function cachetaPartidaOver(c,players){
+  if(!c.rounds.length)return false;
+  const totals=cachetaTotalsOf(c,players);
+  return Object.values(totals).some(v=>v<=0);
 }
 function cachetaRankingOf(c,players){
   const totals=cachetaTotalsOf(c,players);
@@ -1116,7 +1114,8 @@ function projectCacheta(){
   const c=ensureCacheta();
   const {totals,order,places}=cachetaRankingOf(c,H.players);
   return {pointsByPlace:c.pointsByPlace,generalPoints:c.generalPoints,
-    rounds:c.rounds,totals,order,places,finished:c.finished,launched:c.launched};
+    rounds:c.rounds,totals,order,places,finished:c.finished,launched:c.launched,
+    partidaOver:cachetaPartidaOver(c,H.players)};
 }
 
 function newHostState(code,hostId,hostName,judge){
@@ -1490,7 +1489,7 @@ function handleAction(pid,act,d){
       break}
     case "cachetaRound":{
       const c=ensureCacheta();
-      if(c.finished)break;
+      if(c.finished||cachetaPartidaOver(c,H.players))break; // partida de 100 terminou: só lança no geral
       const ids=Array.isArray(d.placements)?d.placements:[];
       const mesa=H.players.map(x=>x.id);
       const valid=ids.length===mesa.length&&new Set(ids).size===ids.length&&
@@ -1505,7 +1504,7 @@ function handleAction(pid,act,d){
       break}
     case "cachetaFinish":{
       const c=ensureCacheta();
-      if(c.finished||c.launched||!c.rounds.length)break;
+      if(c.finished||c.launched||!cachetaPartidaOver(c,H.players))break; // geral só depois que a partida termina
       const {order,places}=cachetaRankingOf(c,H.players);
       const gains={};
       order.forEach(id=>{
@@ -2019,12 +2018,12 @@ function cachetaTablesHTML(c,editable){
   let h='<div class="cfg-scroll"><table class="cfg-table">'+
     '<tr><th class="cfg-label">Posição</th>'+
     Array.from({length:n},(_,i)=>'<th>'+(i+1)+'º</th>').join("")+'</tr>'+
-    '<tr><td class="cfg-label">Pontos na rodada</td>'+
+    '<tr><td class="cfg-label">Perde na rodada</td>'+
     Array.from({length:n},(_,i)=>'<td>'+cell("points",i,c.pointsByPlace[i])+'</td>').join("")+'</tr>'+
     '<tr><td class="cfg-label">Pontos no geral ao encerrar</td>'+
     Array.from({length:n},(_,i)=>'<td>'+cell("general",i,c.generalPoints[i])+'</td>').join("")+'</tr>'+
     '</table></div>'+
-    '<p class="hint mt">Sem limite de pontos: ranking sempre do maior pro menor. '+
+    '<p class="hint mt">Todo mundo começa a partida com 100 pontos e vai diminuindo a cada rodada. '+'Quando alguém chega a zero, a partida termina e só então o 1º, o 2º e o 3º pontuam no placar geral. '+
     'Posição além da tabela vale o último valor configurado pra ela na lista de 8 (padrão continua descendo). '+
     'Empate na classificação final divide a mesma posição e os mesmos pontos no geral.</p>';
   if(editable)h+='<div class="mt"><button class="btn mint" data-act="cachetaSaveConfig">Salvar pontos combinados</button></div>';
@@ -2034,7 +2033,7 @@ function cachetaHistoryHTML(c){
   if(!c.rounds.length)return "";
   return '<div class="card"><h2>Histórico das rodadas</h2>'+
     c.rounds.map((r,ri)=>'<p class="muted" style="margin:6px 0"><b>Rodada '+(ri+1)+':</b> '+
-      r.placements.map((id,i)=>(i+1)+'º '+esc(nameOf(id))+' ('+(r.points[i]||0)+')').join(' · ')+'</p>').join("")+
+      r.placements.map((id,i)=>(i+1)+'º '+esc(nameOf(id))+' (-'+(r.points[i]||0)+')').join(' · ')+'</p>').join("")+
     '</div>';
 }
 function cachetaLaunchedHTML(c){
@@ -2063,7 +2062,8 @@ function cachetaHTML(){
   h+='<div class="card"><h2>Placar da cacheta</h2>'+cachetaRankingHTML(c)+
     '<p class="hint mt">'+c.rounds.length+(c.rounds.length===1?' rodada anotada':' rodadas anotadas')+' · maior pontuação na frente</p></div>';
   h+=cachetaLaunchedHTML(c);
-  if(isHost&&!c.finished){
+  if(c.partidaOver&&!c.finished)h+='<div class="card center"><h2>🏁 A partida de 100 terminou!</h2><p class="muted">Alguém chegou a zero. Quem ficou com mais pontos é o 1º, depois o 2º e o 3º — são eles que pontuam no placar geral. Encerra aqui embaixo pra lançar.</p></div>';
+  if(isHost&&!c.finished&&!c.partidaOver){
     const remaining=pub.players.filter(pl=>!cachetaSel.includes(pl.id));
     h+='<div class="card"><h2>Anotar rodada '+(c.rounds.length+1)+'</h2>'+
       '<p class="hint">Toca nos jogadores na ordem de classificação da rodada: primeiro o 1º, depois o 2º… até o último. '+
@@ -2094,13 +2094,14 @@ function cachetaHTML(){
   if(isHost){
     h+='<div class="card"><h2>Encerrar</h2>';
     if(!c.finished){
-      h+='<p class="muted">Ao encerrar, cada um ganha os pontos do ranking geral conforme a classificação final da cacheta. '+
-        'Isso acontece uma vez só.</p><div class="mt">'+
+      h+='<p class="muted">'+(c.partidaOver
+        ?'Partida terminada! Ao encerrar, o 1º, o 2º e o 3º ganham os pontos do ranking geral. Isso acontece uma vez só.'
+        :'O placar geral só conta depois que a partida de 100 pontos terminar (alguém chegar a zero).')+'</p><div class="mt">'+
         (confirmCachetaFinish
           ? '<button class="btn coral" data-act="cachetaFinish">Encerrar e lançar no geral mesmo?</button> '+
             '<button class="btn ghost" data-act="cachetaCancelFinish">Cancelar</button>'
-          : '<button class="btn" data-act="cachetaAskFinish"'+(c.rounds.length?"":" disabled")+'>Encerrar cacheta e lançar no placar geral</button>')+
-        '</div>'+(c.rounds.length?"":'<p class="hint mt">Anota pelo menos uma rodada antes de encerrar.</p>');
+          : '<button class="btn" data-act="cachetaAskFinish"'+(c.partidaOver?"":" disabled")+'>Encerrar cacheta e lançar no placar geral</button>')+
+        '</div>'+(c.partidaOver?"":'<p class="hint mt">Segue jogando as rodadas até alguém chegar a zero.</p>');
     }else{
       h+='<p class="muted">Pontos já lançados no geral. Pra jogar outra cacheta, começa uma nova — o lançamento feito fica.</p>';
     }
@@ -2187,7 +2188,7 @@ function lobbyHTML(){
   if(isHost){
     h+='<div class="nights">'+[1,2,3,4].map(n=>'<button data-act="setNight" data-n="'+n+'" class="'+
       (pub.night===n?"sel":"")+'">Noite '+n+"</button>").join("")+"</div>"+
-      '<p class="hint mt">Avança a noite quando virar o dia. Tem surpresa escondida nas noites 2 e 3…</p>';
+      '<p class="hint mt">Avança a noite quando virar o dia. Forca, Impostor e Cacheta — os três da casa.</p>';
   }else{
     h+='<p>Estamos na Noite '+pub.night+". O anfitrião avança quando virar o dia.</p>";
   }
@@ -2203,6 +2204,9 @@ function lobbyHTML(){
       (locked?'<span class="lock">Desbloqueia na Noite '+meta.unlock+"</span>":"")+
       "</button>";
   }
+  h+='<button class="game" data-act="openCacheta">'+
+    '<span class="ic" style="background:#ffe066">🃏</span><h3>Cacheta</h3>'+
+    '<p>Baralho de verdade na mesa. Todo mundo começa com 100 e vai diminuindo; quem ficar com mais pontos no fim da partida pontua no geral.</p></button>';
   h+="</div>";
   if(isHost&&onlineCount<3)
     h+='<p class="hint mt center">Precisa de pelo menos 3 jogadores pra começar (o ideal são 5). '+
