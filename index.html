@@ -448,6 +448,28 @@
   body.judge .judge-main:has(.forca-pattern) .card svg{width:76px!important}
   body.judge .judge-main:has(.forca-pattern) .hint{margin:2px 0;font-size:.85rem}
   body.judge .judge-main:has(.forca-pattern) .timer{font-size:1.6rem}
+
+  /* celular: juiz vira coluna normal com rolagem (telão é só tela larga) */
+  @media (max-width:900px){
+    body.judge{height:auto;overflow:visible;padding:0}
+    body.judge .wrap{max-width:640px;height:auto;padding:14px 16px 40px}
+    body.judge #app{display:block;height:auto;overflow:visible}
+    body.judge .judge-main,body.judge .judge-main:has(.lobby-games){display:block;height:auto}
+    body.judge .judge-stage{flex-direction:row;text-align:left;margin-bottom:14px}
+    body.judge .judge-score{margin-bottom:14px}
+    body.judge .card{margin-bottom:14px;overflow:visible;flex:none}
+    body.judge .card svg{max-height:none;width:min(220px,70vw);height:auto}
+    body.judge .lobby-code .bigcode{font-size:clamp(2rem,11vw,3rem);letter-spacing:.12em}
+    body.judge .games,body.judge .lobby-games{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto}
+    body.judge .game p{display:block}
+    body.judge .judge-main .hint{display:block}
+    body.judge .hostbar{display:block;margin-bottom:14px}
+    body.judge .hostbar .row{display:flex;flex-wrap:wrap;gap:8px}
+    body.judge .hostbar .btn{flex:1 1 100%}
+    body.judge .nights{flex-wrap:wrap}
+    body.judge .prompt{font-size:clamp(1.4rem,6vw,2rem)}
+    body.judge .timer{font-size:clamp(3rem,16vw,4.5rem)}
+  }
 </style>
 </head>
 <body>
