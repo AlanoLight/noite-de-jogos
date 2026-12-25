@@ -2266,11 +2266,14 @@ function spotifyHTML(){
     h+='<iframe style="border-radius:12px;width:100%;height:152px;border:0" src="'+esc(src)+
       '" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>'+
       '<div class="row mt" style="gap:8px"><a class="btn ghost small" target="_blank" rel="noopener" href="'+esc(link)+'">Abrir no Spotify</a>'+
-      '<button class="btn ghost small" data-act="spotifyClear">Trocar playlist</button></div>';
+      '<a class="btn ghost small" target="_blank" rel="noopener" href="https://accounts.spotify.com/">Trocar conta</a>'+
+      '<button class="btn ghost small" data-act="spotifyClear">Trocar playlist</button></div>'+
+      '<p class="hint mt">A conta do player é a logada neste navegador. Em "Trocar conta", sai da conta atual e entra com a outra — depois volta aqui e atualiza a página.</p>';
   }else{
     h+='<p class="hint">Cola o link de uma playlist, álbum ou música do Spotify e o player fica aqui na mesa, tocando no notebook.</p>'+
       '<input class="field" id="f-spotify" data-draft="spotify" placeholder="https://open.spotify.com/playlist/…" value="'+esc(drafts.spotify||"")+'">'+
-      '<div class="mt"><button class="btn mint" data-act="spotifySave">🎵 Colocar pra tocar</button></div>';
+      '<div class="mt"><button class="btn mint" data-act="spotifySave">🎵 Colocar pra tocar</button></div>'+
+      '<div class="mt"><a class="btn ghost small" target="_blank" rel="noopener" href="https://accounts.spotify.com/">Trocar conta do Spotify</a></div>';
   }
   return h+'</div>';
 }
