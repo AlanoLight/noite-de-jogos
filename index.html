@@ -2082,12 +2082,16 @@ const POOL_LETTERS="ABCDEFGHILMNOPQRSTUV";
 function poolSpeak(text){
   try{
     const u=new SpeechSynthesisUtterance(text);
-    u.lang="pt-BR";u.rate=0.95;u.pitch=0.85;
+    u.lang="pt-BR";u.rate=0.95;u.pitch=0.85;u.volume=1;
     const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith("pt"));
     const sweet=vs.find(v=>/francisca|luciana|maria|google português|natural/i.test(v.name))||vs[0];
     if(sweet)u.voice=sweet;
-    speechSynthesis.cancel();speechSynthesis.speak(u);
+    speechSynthesis.speak(u); // fila: termina a frase antes da próxima
   }catch(e){}
+}
+function poolScoreSpeech(){
+  const ps=poolPlayers().slice().sort((a,b)=>(pool.scores[b.id]||0)-(pool.scores[a.id]||0));
+  return "Placar da piscina: "+ps.map(pl=>pl.name+" com "+(pool.scores[pl.id]||0)).join(", ")+".";
 }
 function poolPlayers(){return (pub?pub.players:[]).filter(pl=>!pl.bot)}
 function poolStart(){
@@ -2104,7 +2108,7 @@ function poolNewRound(){
   pool.usedCats.push(pool.cat);
   pool.letter=POOL_LETTERS[Math.floor(Math.random()*POOL_LETTERS.length)];
   pool.usedWords=[];pool.round++;pool.turn=0;
-  poolAnnounce("Nova rodada! Categoria: "+pool.cat+". Letra: "+pool.letter+".");
+  poolAnnounce((pool.round>1?poolScoreSpeech()+" ":"")+"Nova rodada, rodada "+pool.round+"! Categoria: "+pool.cat+". Letra: "+pool.letter+".");
 }
 function poolCurrent(){const ps=poolPlayers();return ps[pool.turn%Math.max(1,ps.length)]}
 function poolAnnounce(prefix){
@@ -2131,7 +2135,27 @@ function poolPass(){
   const cur=poolCurrent();
   poolNext("Passou"+(cur?", "+cur.name:"")+". Próximo jogador!");
 }
-function poolListen(){
+let poolMicStream=null;
+async function poolPickBuiltinMic(){
+  // Som no Bluetooth, mas ouvido é do notebook: escolhe o microfone
+  // embutido do aparelho e segura ele aberto como padrão da escuta.
+  try{
+    const tmp=await navigator.mediaDevices.getUserMedia({audio:true});
+    tmp.getTracks().forEach(t=>t.stop());
+    const devs=await navigator.mediaDevices.enumerateDevices();
+    const mics=devs.filter(d=>d.kind==="audioinput");
+    const builtin=mics.find(d=>/built-?in|internal|integrado|embutido|microfone do|realtek|conexant/i.test(d.label))
+      ||mics.find(d=>!/bluetooth|headset|fone|airpods|buds|hands-?free/i.test(d.label));
+    if(builtin&&builtin.deviceId){
+      if(poolMicStream)poolMicStream.getTracks().forEach(t=>t.stop());
+      poolMicStream=await navigator.mediaDevices.getUserMedia(
+        {audio:{deviceId:{exact:builtin.deviceId},echoCancellation:true,noiseSuppression:true}});
+      return builtin.label||"microfone do aparelho";
+    }
+  }catch(e){}
+  return "";
+}
+async function poolListen(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){toast("Este navegador não escuta voz — usa os botões Acertou/Passou, ou abre no Chrome");return}
   if(poolRec){try{poolRec.stop()}catch(e){}poolRec=null;pool.micOn=false;lastSig="";render();return}
@@ -2147,17 +2171,28 @@ function poolListen(){
       const hit=words.find(w=>w[0]===pool.letter.toLowerCase()&&!pool.usedWords.includes(w));
       if(hit){poolCorrect(hit);return}
       if(words.some(w=>/^(passou|pula|proximo|nao sei)$/.test(w))){poolPass();return}
+      if(words.some(w=>pool.usedWords.includes(w)))poolSpeak("Essa já falaram! Outra palavra, "+pool.cat+" com a letra "+pool.letter+".");
+      else if(words.length)poolSpeak("Ouvi "+txt+". Precisa ser "+pool.cat+" com a letra "+pool.letter+". Tenta de novo!");
     }
   };
   rec.onend=()=>{if(poolRec===rec&&pool&&showPool){try{rec.start()}catch(e){pool.micOn=false;poolRec=null;lastSig="";render()}}};
   rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){
     pool.micOn=false;poolRec=null;toast("Microfone bloqueado — libera o mic pro juiz escutar");lastSig="";render()}};
-  try{rec.start();pool.micOn=true}catch(e){pool.micOn=false}
+  const micName=await poolPickBuiltinMic();
+  try{rec.start();pool.micOn=true;
+    poolSpeak("Ouvido do juiz ligado"+(micName?", usando o "+micName:"")+". Pode falar!");
+  }catch(e){pool.micOn=false}
   lastSig="";render();
 }
 setInterval(()=>{
-  if(showPool&&pool&&pool.deadline&&now()>pool.deadline)poolPass();
-  else if(showPool&&pool)render();
+  if(showPool&&pool&&pool.deadline){
+    const left=Math.ceil((pool.deadline-now())/1000);
+    if(left<=0){poolPass();return}
+    if(left===10&&pool.warned!==pool.deadline){pool.warned=pool.deadline;
+      const cur=poolCurrent();poolSpeak("Dez segundos, "+(cur?cur.name:"")+"! "+pool.cat+" com a letra "+pool.letter+".")}
+    if(left===5&&pool.warned5!==pool.deadline){pool.warned5=pool.deadline;poolSpeak("Cinco!")}
+  }
+  if(showPool&&pool)render();
 },1000);
 function poolHTML(){
   const ps=poolPlayers();const cur=poolCurrent();
