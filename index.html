@@ -450,11 +450,7 @@
   body.judge .judge-main:has(.forca-pattern) .timer{font-size:1.6rem}
 
 
-  body.judge .judge-main:has(.lobby-games)>.spotify-card{grid-column:1/-1;grid-row:5;padding:8px 14px}
   body.judge .judge-main:has(.lobby-games)>.hostbar{grid-row:6}
-  body.judge .spotify-card h2{display:inline-block;margin-right:12px}
-  body.judge .spotify-card iframe{height:80px!important}
-  body.judge .spotify-card .hint{display:none}
   body.judge .lobby-code svg{width:min(150px,17vh)}
 
   /* encaixe por dispositivo: nada sobrepõe, em nenhuma tela */
@@ -468,7 +464,6 @@
   body.judge .judge-main:has(.lobby-games)>.hostbar .btn{flex:1 1 180px}
   body.judge .hostbar .lbl{flex:1 1 100%}
   @media (max-width:900px){
-    body.judge .judge-main:has(.lobby-games)>.spotify-card{grid-row:auto}
   }
 
   body.judge .judge-main:has(.lobby-games)>.hostbar:last-child{grid-column:1/-1;grid-row:7}
@@ -1082,7 +1077,7 @@ let hostClients=[];        // anfitrião: uma conexão por broker, todas ao mesm
 let brokerIdx=null;        // convidado: broker atual (diagnóstico na tela)
 let hostOnlineN=0;         // anfitrião: quantos brokers estão conectados
 let seenActs=new Map();    // anfitrião: ações já processadas (dedupe entre brokers)
-let drafts={name:"",code:"",answer:"",spotify:""};
+let drafts={name:"",code:"",answer:""};
 let inviteCode=""; // link de convite ?sala=CODIGO: entra direto, sem restaurar sessão antiga
 let guessSel={},guessRid=null,showScores=false,confirmLeave=false,confirmReset=false;
 let reclaimOffer=null,joinForceNew=false; // recuperar a cadeira ao voltar com o mesmo nome
@@ -2385,32 +2380,6 @@ function poolHTML(){
   return h;
 }
 
-
-/* ===== Spotify na mesa (player embutido no notebook do juiz) ===== */
-function spotifyEmbedSrc(link){
-  if(!link)return "";
-  const m=String(link).match(/(playlist|album|track|artist|episode|show)[\/:]([A-Za-z0-9]{10,})/);
-  return m?"https://open.spotify.com/embed/"+m[1]+"/"+m[2]+"?utm_source=generator&theme=0":"";
-}
-function spotifyHTML(){
-  const link=store.get("nf_spotify")||"";
-  const src=spotifyEmbedSrc(link);
-  let h='<div class="card spotify-card"><h2>🎵 Spotify na mesa</h2>';
-  if(src){
-    h+='<iframe style="border-radius:12px;width:100%;height:152px;border:0" src="'+esc(src)+
-      '" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>'+
-      '<div class="row mt" style="gap:8px"><a class="btn ghost small" target="_blank" rel="noopener" href="'+esc(link)+'">Abrir no Spotify</a>'+
-      '<a class="btn ghost small" target="_blank" rel="noopener" href="https://accounts.spotify.com/">Trocar conta</a>'+
-      '<button class="btn ghost small" data-act="spotifyClear">Trocar playlist</button></div>'+
-      '<p class="hint mt">A conta do player é a logada neste navegador. Em "Trocar conta", sai da conta atual e entra com a outra — depois volta aqui e atualiza a página.</p>';
-  }else{
-    h+='<p class="hint">Cola o link de uma playlist, álbum ou música do Spotify e o player fica aqui na mesa, tocando no notebook.</p>'+
-      '<input class="field" id="f-spotify" data-draft="spotify" placeholder="https://open.spotify.com/playlist/…" value="'+esc(drafts.spotify||"")+'">'+
-      '<div class="mt"><button class="btn mint" data-act="spotifySave">🎵 Colocar pra tocar</button></div>'+
-      '<div class="mt"><a class="btn ghost small" target="_blank" rel="noopener" href="https://accounts.spotify.com/">Trocar conta do Spotify</a></div>';
-  }
-  return h+'</div>';
-}
 
 function cachetaHTML(){
   const c=pub.cacheta;
